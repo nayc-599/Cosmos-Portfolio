@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="A dark, space-themed one-page portfolio for a computer science student. Visitors scroll through about, education, experience, a 3D project carousel, awards, skills and contact, ending on a rising moon. Similar to a personal resume site or developer portfolio.">
+<title>Nay Chi Moe Htet · Computer Science, Data Science and AI</title>
+<meta name="description" content="Nay Chi Moe Htet, Computer Science student at Monash University specialising in Data Science and AI. Project Lead on Pulse, a contactless patient monitor built with computer vision.">
+<meta name="theme-color" content="#0B0D12">
+<meta property="og:title" content="Nay Chi Moe Htet">
+<meta property="og:description" content="I build machine learning and computer vision systems that people can actually trust and use.">
+<meta property="og:type" content="website">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#about">Skip to content</a>
+<div class="page" id="page">
+<div class="skywrap" aria-hidden="true"><div class="sky sky1" id="sky1"></div><div class="sky sky2" id="sky2"></div></div>
+<svg class="grain" aria-hidden="true"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix type="saturate" values="0"></feColorMatrix></filter><rect width="100%" height="100%" filter="url(#grain)"></rect></svg>
+<div class="horizon-glow" aria-hidden="true"></div>
+<div class="moon" aria-hidden="true"><img src="assets/moon.webp" alt="" width="1182" height="1182" loading="lazy" decoding="async"></div>
+<footer class="site-footer"><span>© 2026 Nay Chi Moe Htet</span><span class="hide-phone">Melbourne</span></footer>
+
+<header class="site-header">
+<a class="brand" href="#intro">NCMH</a>
+<nav class="nav" aria-label="Sections">
+<ol id="nav">
+<li><a href="#intro"><span class="dot"></span><span class="lbl">Intro</span></a></li>
+<li><a href="#about"><span class="dot"></span><span class="lbl">About</span></a></li>
+<li><a href="#education"><span class="dot"></span><span class="lbl">Education</span></a></li>
+<li><a href="#experience"><span class="dot"></span><span class="lbl">Experience</span></a></li>
+<li><a href="#projects"><span class="dot"></span><span class="lbl">Projects</span></a></li>
+<li><a href="#awards"><span class="dot"></span><span class="lbl">Awards</span></a></li>
+<li><a href="#skills"><span class="dot"></span><span class="lbl">Skills</span></a></li>
+<li><a href="#contact"><span class="dot"></span><span class="lbl">Contact</span></a></li>
+</ol>
+</nav>
+<a class="header-cv" href="assets/Nay-Chi-Moe-Htet-CV.pdf">CV</a>
+</header>
+
+<main>
+
+<section id="intro" class="hero">
+<div class="hero-text">
+<p class="meta">Based in Melbourne</p>
+<h1 class="name">Nay Chi<br>Moe Htet</h1>
+<p class="title">Computer Science student at Monash University, specialising in Data Science and AI</p>
+<p class="oneliner">I build machine learning and computer vision systems that people can actually trust and use.</p>
+<p class="links">
+<a class="link" href="mailto:naychimh1221@gmail.com">Email</a>
+<a class="link" href="https://www.linkedin.com/in/nay-chi-m-612005355/" target="_blank" rel="noopener">LinkedIn<span class="arr" aria-hidden="true">↗</span></a>
+<a class="link" href="https://github.com/nayc-599" target="_blank" rel="noopener">GitHub<span class="arr" aria-hidden="true">↗</span></a>
+<a class="link" href="assets/Nay-Chi-Moe-Htet-CV.pdf">Download CV<span class="arr arr-down" aria-hidden="true">↓</span></a>
+</p>
+<p class="scenic">Prefer the scenic route? <a class="link" href="https://nc-celestial-journey.vercel.app" target="_blank" rel="noopener">Enter the 3D journey<span class="arr" aria-hidden="true">↗</span></a></p>
+</div>
+<figure class="sky-figure">
+<div class="sky-box" id="skybox">
+<canvas id="sky3d" aria-hidden="true"></canvas>
+<svg viewBox="0 0 400 400" font-family="Figtree, sans-serif" aria-label="Constellation of the page's sections">
+<circle cx="200" cy="200" r="186" fill="none" stroke="rgba(236,234,228,0.14)"></circle>
+<ellipse cx="200" cy="200" rx="186" ry="58" fill="none" stroke="rgba(236,234,228,0.35)" stroke-dasharray="2 5"></ellipse>
+<ellipse cx="200" cy="200" rx="70" ry="186" fill="none" stroke="rgba(236,234,228,0.35)" stroke-dasharray="2 5"></ellipse>
+<g fill="rgba(236,234,228,0.5)"><circle cx="62" cy="128" r="1"></circle><circle cx="330" cy="96" r="1.3"></circle><circle cx="122" cy="330" r="0.9"></circle><circle cx="344" cy="300" r="1"></circle><circle cx="268" cy="48" r="0.8"></circle><circle cx="180" cy="80" r="0.8"></circle></g>
+<polyline points="90,250 136,168 205,206 252,118 304,158 340,206 312,262 230,306" fill="none" stroke="rgba(236,234,228,0.35)"></polyline>
+<a href="#intro" aria-label="Go to Intro"><circle cx="90" cy="250" r="16" fill="transparent"></circle><circle cx="90" cy="250" r="12" fill="#F2B866" fill-opacity="0.18"></circle><circle cx="90" cy="250" r="5" fill="#F2B866"></circle><text x="80" y="276" font-size="11" fill="#ECEAE4">Intro</text></a>
+<a href="#about" aria-label="Go to About"><circle cx="136" cy="168" r="16" fill="transparent"></circle><circle cx="136" cy="168" r="3.4" fill="#ECEAE4"></circle><text x="110" y="156" font-size="11" fill="#A9ABB2">About</text></a>
+<a href="#education" aria-label="Go to Education"><circle cx="205" cy="206" r="16" fill="transparent"></circle><circle cx="205" cy="206" r="3" fill="#ECEAE4"></circle><text x="216" y="222" font-size="11" fill="#A9ABB2">Education</text></a>
+<a href="#experience" aria-label="Go to Experience"><circle cx="252" cy="118" r="16" fill="transparent"></circle><circle cx="252" cy="118" r="3.6" fill="#ECEAE4"></circle><text x="222" y="102" font-size="11" fill="#A9ABB2">Experience</text></a>
+<a href="#projects" aria-label="Go to Projects"><circle cx="304" cy="158" r="16" fill="transparent"></circle><circle cx="304" cy="158" r="3" fill="#ECEAE4"></circle><text x="314" y="148" font-size="11" fill="#A9ABB2">Projects</text></a>
+<a href="#awards" aria-label="Go to Awards"><circle cx="340" cy="206" r="16" fill="transparent"></circle><circle cx="340" cy="206" r="3.2" fill="#ECEAE4"></circle><text x="350" y="196" font-size="11" fill="#A9ABB2">Awards</text></a>
+<a href="#skills" aria-label="Go to Skills"><circle cx="312" cy="262" r="16" fill="transparent"></circle><circle cx="312" cy="262" r="3.4" fill="#ECEAE4"></circle><text x="322" y="276" font-size="11" fill="#A9ABB2">Skills</text></a>
+<a href="#contact" aria-label="Go to Contact"><circle cx="230" cy="306" r="16" fill="transparent"></circle><circle cx="230" cy="306" r="3" fill="#ECEAE4"></circle><text x="210" y="330" font-size="11" fill="#A9ABB2">Contact</text></a>
+</svg>
+</div>
+<figcaption class="meta" id="skyhint">Click a star to jump to a section</figcaption>
+</figure>
+</section>
+
+<section id="about" class="sec">
+<h2 class="hd">About</h2>
+<div>
+<p class="statement">I care most about AI that <em>supports</em> people's decisions rather than replacing them.</p>
+<div class="about-grid">
+<p class="txt">I'm a Computer Science student at Monash specialising in Data Science and AI. At Monash Deep Neuron I lead Pulse, a contactless patient monitor that combines pose estimation, facial-expression analysis and remote photoplethysmography (rPPG) to detect pain, falls and vital signs from video alone.</p>
+<p class="txt">My research focuses on interpretable machine learning: I measured how much accuracy a transparent, feature-engineered model gives up against a deep 1D-CNN, and used SHAP to show what drives its decisions.</p>
+<p class="txt">I learn by shipping. I built a RAG pipeline in 48 hours to win the UniHack First Timer Prize. Outside uni I take photos, travel when I can, and keep up with AI research.</p>
+</div>
+</div>
+</section>
+
+<section id="education" class="sec">
+<h2 class="hd">Education</h2>
+<div class="row">
+<dl class="main facts">
+<dt class="meta">Degree</dt><dd class="txt strong">Bachelor of Computer Science, Data Science and AI specialisation, Monash University</dd>
+<dt class="meta">Expected</dt><dd class="txt strong">November 2028</dd>
+<dt class="meta">Coursework</dt><dd class="txt">Research Project, Data Structures and Algorithms, Data Visualisation, Databases, Statistical Inference</dd>
+<dt class="meta">Societies</dt><dd class="txt">Monash Deep Neuron, FIT Programming Bootcamp, BiOM, Watt the Hack (MLAI)</dd>
+</dl>
+<div class="side"><p class="big">3.60</p><p class="meta">GPA out of 4.0</p></div>
+</div>
+</section>
+
+<section id="experience" class="sec">
+<h2 class="hd">Experience</h2>
+<div>
+<div class="timeline" id="timeline">
+<div class="tl-base" aria-hidden="true"></div>
+<div class="tl-line" id="tl-line" aria-hidden="true"></div>
+<p class="now" aria-hidden="true">Now</p>
+<ol class="roles">
+<li class="role">
+<span class="node is-current" aria-hidden="true"></span>
+<div class="role-head"><h3>Project Lead and AI Engineer, Pulse</h3><p class="role-date">Mar 2026 to now</p></div>
+<p class="org">Monash Deep Neuron, also Assistant Technical Lead</p>
+<p class="role-txt">I lead a six-person team building Pulse, a contactless patient monitor that uses computer vision to detect pain and falls and estimate heart rate via rPPG, with no wearable sensors. I built the real-time carer dashboard, combining pose-estimation and facial-expression models over a live Raspberry Pi camera stream, and we had pain and fall detection running live at our Week 9 showcase. I also designed and built the Pulse website, which Monash Deep Neuron featured on its main site. As Assistant Technical Lead, I mentor two new AI project teams and run PyTorch workshops for around 30 members.</p>
+<p class="meta tools">PyTorch, computer vision, pose estimation, rPPG, Raspberry Pi</p>
+<p class="links role-links"><a class="link" href="https://pulse-monashdeepneuron.vercel.app" target="_blank" rel="noopener">Visit the Pulse website<span class="arr" aria-hidden="true">↗</span></a><a class="link rolelink" href="#projects" data-project="0">See Pulse in Projects<span class="arr" aria-hidden="true">→</span></a></p>
+</li>
+<li class="role">
+<span class="node" aria-hidden="true"></span>
+<div class="role-head"><h3>Undergraduate Researcher</h3><p class="role-date">Jul to Nov 2026</p></div>
+<p class="org">Monash University (FIT2082), supervised by Talha Ilyas</p>
+<p class="role-txt">My research quantified the cost of explainability in video-based gait assessment. I engineered 27 kinematic features from pose keypoints of 32 participants and benchmarked an interpretable XGBoost model against a 1D-CNN on seven-frame keypoint windows, using five-fold person-wise cross-validation to prevent identity leakage. The deep model led by about 8 points of macro-F1 (0.584 vs 0.502), and SHAP attributions showed which gait features the interpretable model relied on.</p>
+<p class="meta tools">Python, PyTorch, XGBoost, SHAP</p>
+<p class="links role-links"><a class="link" href="assets/gait-study-report.pdf" target="_blank" rel="noopener">Read the report<span class="arr" aria-hidden="true">↗</span></a><a class="link rolelink" href="#projects" data-project="1">See the gait study in Projects<span class="arr" aria-hidden="true">→</span></a></p>
+</li>
+<li class="role">
+<span class="node" aria-hidden="true"></span>
+<div class="role-head"><h3>AI Trainee and Mini Project Manager</h3><p class="role-date">Mar to Jul 2026</p></div>
+<p class="org">Monash Deep Neuron</p>
+<p class="role-txt">My first time leading an ML project end to end, from scoping and data collection to training and deployment. I fine-tuned an ImageNet-pretrained ResNet18 with transfer learning to recognise Monash Clayton buildings from photos, lifting accuracy from 71% to 93% on a held-out test set. The lesson that stuck: with real-world image data, most of the work is in collection and cleaning. We shipped it as a Streamlit app students could actually use.</p>
+<p class="meta tools">PyTorch, ResNet18, transfer learning, Streamlit</p>
+<div class="shots">
+<a class="shot" href="assets/screenshots/lost-on-clayton-app.webp" target="_blank" rel="noopener"><img src="assets/screenshots/lost-on-clayton-app.webp" width="1600" height="865" loading="lazy" decoding="async" alt="Lost on Clayton Campus app: an uploaded photo of a building next to the prediction, Alan Finkel Building, at 100% confidence, with its location pinned on a campus map"></a>
+<a class="shot" href="assets/screenshots/lost-on-clayton-result.webp" target="_blank" rel="noopener"><img src="assets/screenshots/lost-on-clayton-result.webp" width="1600" height="870" loading="lazy" decoding="async" alt="Lost on Clayton Campus result: top three building predictions led by Alan Finkel Building at 97.8%, with training accuracy and loss curves"></a>
+</div>
+</li>
+<li class="role">
+<span class="node" aria-hidden="true"></span>
+<div class="role-head"><h3>Scenario Engineer and Backend Developer</h3><p class="role-date">May to Jun 2026</p></div>
+<p class="org">Watt the Hack, AI/ML hackathon by MLAI</p>
+<p class="role-txt">I designed a challenge scenario for a 250-contestant AI/ML hackathon: a stochastic energy-market simulation with hidden regime-switching dynamics, volatile spot prices and FCAS ancillary rewards modelled on real AEMO mechanics. I embedded false signals and overlapping windows across 288 timesteps to reward probabilistic inference over overfitted rule-based strategies, and built the backend in Python with FastAPI, NumPy and Pandas. My reference strategy beat the rule-based baseline by 22%.</p>
+<p class="meta tools">Python, FastAPI, NumPy, Pandas</p>
+<div class="shots">
+<a class="shot" href="assets/screenshots/watt-the-hack-1.webp" target="_blank" rel="noopener"><img src="assets/screenshots/watt-the-hack-1.webp" width="1600" height="1157" loading="lazy" decoding="async" alt="Watt the Hack simulator: cost breakdown across grid, penalties, battery, diesel, FCAS and carbon above a city grid linking solar, diesel and battery to 62 MW of demand"></a>
+<a class="shot" href="assets/screenshots/watt-the-hack-2.webp" target="_blank" rel="noopener"><img src="assets/screenshots/watt-the-hack-2.webp" width="1600" height="1084" loading="lazy" decoding="async" alt="Watt the Hack scenario charts: price, demand and solar forecasts against actuals, battery state of charge, and net grid against price over 288 timesteps"></a>
+</div>
+<p class="links role-links"><a class="link" href="https://watt-the-hack.vercel.app/" target="_blank" rel="noopener">Live demo<span class="arr" aria-hidden="true">↗</span></a></p>
+</li>
+<li class="role">
+<span class="node" aria-hidden="true"></span>
+<div class="role-head"><h3>Data Science Project Team Member</h3><p class="role-date">Oct 2025 to Mar 2026</p></div>
+<p class="org">Biological Observation Monash (BiOM)</p>
+<p class="role-txt">I ran exploratory data analysis on 160,000+ biological observation records, surfacing 5+ structural data-quality issues that fed directly into platform architecture decisions. I also built a reproducible batch-processing pipeline for audio recordings of 80+ species across three years, cutting storage and processing time by 83%.</p>
+</li>
+</ol>
+</div>
+<h3 class="teach-hd">Teaching and community</h3>
+<ul class="teach">
+<li><span class="teach-name">VCE Chemistry Tutor and Co-founder<span class="meta">NextGen VCE Tutoring, December 2024 to now</span></span><span class="txt">30+ students, with the median grade rising from 72% to 91%.</span></li>
+<li><span class="teach-name">Events Lead<span class="meta">BiOM, September 2025 to March 2026</span></span><span class="txt">Planned and ran onboarding, social and team events, and wrote handover docs for the next coordinator.</span></li>
+<li><span class="teach-name">Programming Bootcamp Tutor<span class="meta">Faculty of IT, Monash, February 2026</span></span><span class="txt">One of 42 tutors at a 250-person Python bootcamp; my six beginners finished every exercise.</span></li>
+<li><span class="teach-name">Community<span class="meta">Monash Deep Neuron, 2026</span></span><span class="txt">Restructured our Discord across branches and proposed a social team with 20 planned events.</span></li>
+</ul>
+</div>
+</section>
+
+<section id="projects" class="projects" aria-roledescription="carousel" aria-label="Projects">
+<div class="band" aria-hidden="true"></div>
+<div class="track" id="track">
+<div class="stage" id="stage">
+<div class="stage-head">
+<h2 class="hd">Projects</h2>
+<div class="arrows">
+<button type="button" id="prev" aria-label="Previous project">←</button>
+<span class="sr" id="count" aria-live="polite"></span>
+<button type="button" id="next" aria-label="Next project">→</button>
+</div>
+</div>
+<div class="ring" id="ring" tabindex="0" aria-label="Project carousel. Drag, or use the left and right arrow keys, to change project."><div class="ring-inner" id="panels"></div></div>
+<div class="chart" id="chart" role="group" aria-label="Project timeline">
+<svg viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
+<polyline id="path-all" fill="none" stroke="rgba(236,234,228,0.18)" stroke-dasharray="2 6" vector-effect="non-scaling-stroke"></polyline>
+<polyline id="path-lit" fill="none" stroke="#F2B866" stroke-opacity="0.8" stroke-width="1.2" vector-effect="non-scaling-stroke"></polyline>
+</svg>
+<div class="chart-label" id="chart-label" aria-hidden="true"><p class="name-line"></p><p class="meta"></p></div>
+</div>
+</div>
+</div>
+<noscript>
+<ul class="awards">
+<li><h3>Pulse</h3><p class="txt">Contactless patient monitoring with computer vision: pose estimation, facial-expression analysis and rPPG heart-rate estimation on a Raspberry Pi camera, with real-time alerts.</p></li>
+<li><h3>Interpretable Gait Assessment</h3><p class="txt">Benchmarks an interpretable XGBoost model on 27 kinematic features against a 1D-CNN on raw pose windows, with person-wise cross-validation and SHAP explanations.</p><p class="links"><a class="link" href="assets/gait-study-report.pdf" target="_blank" rel="noopener">Read report<span class="arr" aria-hidden="true">↗</span></a></p></li>
+<li><h3>Step Flow</h3><p class="txt">A RAG study planner: notes are embedded into ChromaDB and turned into quiz questions by Llama 3, while a Q-learning agent schedules spaced-repetition reviews.</p></li>
+<li><h3>Multilingual Healthcare Reviews</h3><p class="txt">An NLP pipeline over 70,000+ Russian patient reviews: DistilBART summarisation, Helsinki-NLP translation and LDA topic modelling, surfaced in a Tableau dashboard.</p></li>
+</ul>
+</noscript>
+</section>
+
+<section id="awards" class="sec" style="padding-top: 200px">
+<h2 class="hd">Awards and achievements</h2>
+<ol class="awards">
+<li class="lead"><p class="meta">2026</p><h3>Pulse site featured by Monash Deep Neuron</h3><p class="txt">My rebuild of the Pulse project site was featured on MDN's main website, reached 1,000+ visitors, and other teams used it as a template.</p></li>
+<li><p class="meta">March 2026</p><h3>First Timer Prize, UniHack 2026</h3><p class="txt">For Step Flow, an AI study scheduler that writes quiz questions from your notes, built in 48 hours.</p></li>
+<li><p class="meta">2025</p><h3>Women in IT Scholarship, Monash University</h3><p class="txt">Awarded to the 50 highest-achieving women in the Faculty of IT.</p></li>
+</ol>
+</section>
+
+<section id="skills" class="sec">
+<h2 class="hd">Skills</h2>
+<div class="row" style="align-items: center">
+<dl class="main skills" id="skills">
+<div><dt>Languages</dt><dd class="txt">Python, R, Java, JavaScript, SQL</dd></div>
+<div><dt>Machine learning</dt><dd class="txt">PyTorch, Scikit-learn, XGBoost, SHAP, Hugging Face, LangChain, RAG, NLP, computer vision, pose estimation, transfer learning, forecasting</dd></div>
+<div><dt>Data and tools</dt><dd class="txt">Pandas, NumPy, Matplotlib, Plotly, Tableau, R Shiny, Streamlit, FastAPI, PostgreSQL, ChromaDB, Git, Notion</dd></div>
+<div><dt>AI tools</dt><dd class="txt">ChatGPT, Claude, Google Gemini, Google Colab</dd></div>
+<div><dt>Teaching</dt><dd class="txt">Workshops, live demonstrations, one-on-one and small-group teaching, onboarding, mentoring</dd></div>
+<div><dt>Responsible AI</dt><dd class="txt">AI ethics, legal risks, model limitations</dd></div>
+</dl>
+<div class="side" style="flex-basis: 300px"><div class="orbit-box"><canvas id="orbit3d" aria-hidden="true"></canvas></div></div>
+</div>
+</section>
+
+<div class="divider" aria-hidden="true">
+<svg viewBox="0 0 1000 72" preserveAspectRatio="none"><ellipse cx="500" cy="36" rx="496" ry="22" fill="none" stroke="rgba(236,234,228,0.18)" stroke-dasharray="1 7" vector-effect="non-scaling-stroke"></ellipse></svg>
+<span class="c"></span><span class="m"></span>
+</div>
+
+<section id="contact" class="sec">
+<h2 class="hd">Contact</h2>
+<div>
+<p class="statement">If you're working on computer vision, machine learning or data problems worth solving, I'd love to chat.</p>
+<p class="email"><a class="link" href="mailto:naychimh1221@gmail.com">naychimh1221@gmail.com</a></p>
+<p class="links contact-links">
+<a class="link" href="https://www.linkedin.com/in/nay-chi-m-612005355/" target="_blank" rel="noopener">LinkedIn<span class="arr" aria-hidden="true">↗</span></a>
+<a class="link" href="https://github.com/nayc-599" target="_blank" rel="noopener">GitHub<span class="arr" aria-hidden="true">↗</span></a>
+<a class="link" href="assets/Nay-Chi-Moe-Htet-CV.pdf">Download CV</a>
+</p>
+</div>
+</section>
+
+<div class="journey">
+<p class="journey-line">This was the short version. <a class="link" href="https://nc-celestial-journey.vercel.app" target="_blank" rel="noopener">Launch Celestial Journey<span class="arr" aria-hidden="true">↗</span></a></p>
+<p class="meta">Best on desktop.</p>
+</div>
+</main>
+</div>
+</body>
+</html>
