@@ -1,4 +1,4 @@
-/* Nay Chi Moe Htet, portfolio. Plain JavaScript, no libraries. */
+/* Nay Chi Moe Htet, portfolio. Plain JavaScript, no libraries (astronaut.js, loaded on demand on wide screens, uses three.js from vendor/). */
 (() => {
   'use strict';
 
@@ -8,28 +8,29 @@
   const IDS = ['intro', 'about', 'education', 'experience', 'projects', 'awards', 'skills', 'contact'];
   const LABELS = ['Intro', 'About', 'Education', 'Experience', 'Projects', 'Awards', 'Skills', 'Contact'];
 
-  // Add real links here when you have them (href: '#' shows the link but goes nowhere).
+  // links: up to two per project, shown side by side. External (http) links and newTab: true open in a new tab with ↗.
   // image: optional screenshot shown over the drawn star plate (the plate shows if it fails to load). width/height are its pixel size.
   const PROJECTS = [
     { title: 'Pulse', plate: 'pulse', date: 'Mar 2026 to now', sub: '2026 to now, PyTorch and rPPG',
       desc: 'Contactless patient monitoring with computer vision: pose estimation, facial-expression analysis and rPPG heart-rate estimation on a Raspberry Pi camera, with real-time alerts.',
       stack: 'PyTorch, computer vision, pose estimation, rPPG, Raspberry Pi', resultLabel: 'Detection live by', result: 'Week 9',
-      link: 'Visit the Pulse website', href: 'https://pulse-monashdeepneuron.vercel.app',
+      links: [{ label: 'Visit the Pulse website', href: 'https://pulse-monashdeepneuron.vercel.app' }],
       image: { src: 'assets/screenshots/pulse.webp', width: 1600, height: 876, alt: 'Pulse ward view: four bed tiles, with a live camera feed, pain score and a check alarm for Bed 01' } },
     { title: 'Interpretable Gait Assessment', plate: 'gait', date: 'Jul to Nov 2026', sub: 'Jul to Nov 2026, XGBoost and SHAP',
       desc: 'Benchmarks an interpretable XGBoost model on 27 kinematic features against a 1D-CNN on raw pose windows, with person-wise cross-validation and SHAP explanations.',
       stack: 'Python, PyTorch, XGBoost, SHAP', resultLabel: 'Macro-F1', result: '0.502 to 0.584',
-      link: 'Read report', href: 'assets/gait-study-report.pdf', newTab: true,
+      links: [{ label: 'Read report', href: 'assets/gait-study-report.pdf', newTab: true }],
       image: { src: 'assets/screenshots/research-design.webp', width: 1477, height: 812, alt: 'Research design: pose keypoints split into seven-frame windows feed a 1D-CNN and an XGBoost model with SHAP, scored by macro-F1 over five person-wise folds' } },
     { title: 'Step Flow', plate: 'step', date: 'Mar 2026, UniHack First Timer Prize', sub: 'Mar 2026, LangChain and ChromaDB',
       desc: 'A RAG study planner: notes are embedded into ChromaDB and turned into quiz questions by Llama 3, while a Q-learning agent schedules spaced-repetition reviews.',
       stack: 'LangChain, ChromaDB, Llama 3 (Ollama), PostgreSQL, Q-learning', resultLabel: 'Questions per topic', result: '20+',
-      link: 'View code', href: '#',
+      links: [{ label: 'View code', href: 'https://github.com/nayc-599/stepflow' }, { label: 'Devpost', href: 'https://devpost.com/software/stepflow' }],
       image: { src: 'assets/screenshots/stepflow-main.webp', width: 1600, height: 945, alt: "Step Flow's weekly planner: a pixel-art panel with a column for each day and buttons to add tasks and confirm the plan" } },
-    { title: 'Multilingual Healthcare Reviews', plate: 'reviews', date: '2025', sub: '2025, Hugging Face and LDA',
+    { title: 'Multilingual Healthcare Reviews', plate: 'reviews', date: 'Jan 2026', sub: 'Jan 2026, Hugging Face and LDA',
       desc: 'An NLP pipeline over 70,000+ Russian patient reviews: DistilBART summarisation, Helsinki-NLP translation and LDA topic modelling, surfaced in a Tableau dashboard.',
       stack: 'Hugging Face Transformers, DistilBART, Helsinki-NLP, LDA, Tableau', resultLabel: 'Pain points found', result: '30+ across 10 themes',
-      link: 'Open dashboard', href: '#',
+      links: [{ label: 'Open dashboard', href: 'https://public.tableau.com/app/profile/nay.c4691/viz/RussianHealthcareReviewsDashboard/HealthcareReviewsAnalysis' },
+        { label: 'View code', href: 'https://github.com/nayc-599/Multilingual-Healthcare-Review-Dashboard' }],
       image: { src: 'assets/screenshots/healthcare-dashboard.webp', width: 1600, height: 1290, alt: 'Healthcare reviews dashboard: review totals, a bubble chart of patient themes, review counts and sentiment by topic' } }
   ];
   const N = PROJECTS.length;
@@ -79,7 +80,6 @@
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   PROJECTS.forEach((p, i) => {
     const pl = PL[p.plate];
-    const ext = /^https?:/.test(p.href) || !!p.newTab; // opens in a new tab, gets ↗
     const el = document.createElement('article');
     el.className = 'panel';
     el.id = 'pp-' + i;
@@ -101,8 +101,11 @@
       '<p class="txt">' + esc(p.desc) + '</p>' +
       '<p class="meta stack">' + esc(p.stack) + '</p>' +
       '<div class="panel-foot"><p class="result">' + esc(p.resultLabel) + ' <b>' + esc(p.result) + '</b></p>' +
-      '<a class="link" href="' + esc(p.href) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + esc(p.link) +
-      '<span class="arr" aria-hidden="true">' + (ext ? '↗' : '→') + '</span></a></div>';
+      '<p class="panel-links">' + p.links.slice(0, 2).map((l) => {
+        const ext = /^https?:/.test(l.href) || !!l.newTab; // opens in a new tab, gets ↗
+        return '<a class="link" href="' + esc(l.href) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + esc(l.label) +
+          '<span class="arr" aria-hidden="true">' + (ext ? '↗' : '→') + '</span></a>';
+      }).join('') + '</p></div>';
     panelsEl.appendChild(el);
     const shot = $('.plate img', el);
     if (shot) {
@@ -495,6 +498,28 @@
     }
   }
 
+  /* ---------- Experience astronaut: wide screens only. Nothing of it loads until the section is about a screen away. ---------- */
+  // Free space between the right edge of the role text and the right edge of the window. Under 1100px wide it never shows.
+  function astroRoom() {
+    if (window.innerWidth < 1100) return 0;
+    const roles = $$('#timeline .role');
+    if (!roles.length) return 0;
+    return document.documentElement.clientWidth - Math.max(...roles.map((el) => el.getBoundingClientRect().right));
+  }
+  function initAstronaut() {
+    const sec = $('#experience'), tl = $('#timeline');
+    if (!sec || !tl || !('IntersectionObserver' in window)) return;
+    let started = false;
+    const io = new IntersectionObserver((es) => {
+      if (started || !es[es.length - 1].isIntersecting || astroRoom() < 320) return;
+      started = true; io.disconnect();
+      import('./astronaut.js').then((m) => m.mountAstronaut({ section: sec, timeline: tl, room: astroRoom, reduce })).catch(() => {});
+    }, { rootMargin: '100% 0px' });
+    io.observe(sec);
+    // A window made wider later gets another look.
+    window.addEventListener('resize', () => { if (!started) { io.unobserve(sec); io.observe(sec); } });
+  }
+
   /* ---------- Start ---------- */
   layout();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
@@ -503,6 +528,6 @@
   setIdx(0);
   if (!live) requestAnimationFrame(() => panels.forEach((el) => el.classList.add(reduce ? 'x' : 'is-animated')));
   tick();
-  const start = () => { if (!reduce) initSky(); initOrbit(); };
+  const start = () => { if (!reduce) initSky(); initOrbit(); initAstronaut(); };
   if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 800 }); else setTimeout(start, 300);
 })();
