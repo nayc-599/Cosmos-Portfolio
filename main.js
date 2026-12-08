@@ -394,7 +394,7 @@
       return [cx0 + x1 * R * k, cy0 + y2 * R * k, z2, k];
     };
     ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(236,234,228,0.35)';
+    ctx.strokeStyle = 'rgba(236,234,228,0.11)';
     ctx.setLineDash([2, 5]);
     for (let ring = 0; ring < 3; ring++) {
       ctx.beginPath();
