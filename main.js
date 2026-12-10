@@ -281,11 +281,25 @@
   const tlLine = $('#tl-line');
   const nodes = $$('.role .node:not(.is-current)');
   let raf = 0;
+  // Active section: the last one whose heading is fully on screen (same rule for every section), and the last section at the
+  // very bottom of the page. A jump from the nav or a hero star pins its section until the reader next scrolls themselves,
+  // since a short section can land with the next heading already in view.
+  const heads = IDS.map((id) => { const el = document.getElementById(id); return el ? el.querySelector('h1, h2') || el : null; });
+  let pinned = -1;
+  const pin = (i) => { pinned = i; onScroll(); };
+  const unpin = () => { if (pinned >= 0) { pinned = -1; onScroll(); } };
+  ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((ev) => window.addEventListener(ev, unpin, { passive: true }));
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    const i = a ? IDS.indexOf(a.getAttribute('href').slice(1)) : -1;
+    if (i >= 0) pin(i);
+  });
   function tick() {
-    const y = window.scrollY || 0;
-    const tops = IDS.map((id) => { const el = document.getElementById(id); return el ? el.getBoundingClientRect().top : 1e9; });
+    const y = window.scrollY || 0, h = window.innerHeight || vh;
     let a = 0;
-    tops.forEach((t, i) => { if (t < vh * 0.4) a = i; });
+    if (pinned >= 0) a = pinned;
+    else if (y + h >= document.documentElement.scrollHeight - 2) a = IDS.length - 1;
+    else heads.forEach((el, i) => { if (el && el.getBoundingClientRect().bottom <= h) a = i; });
     if (a !== active) {
       active = a;
       navLinks.forEach((l, i) => l.setAttribute('aria-current', i === active ? 'true' : 'false'));
@@ -358,7 +372,7 @@
       const r = c.getBoundingClientRect();
       if (sky.moved < 6) {
         const h = hitSky(e.clientX - r.left, e.clientY - r.top);
-        if (h >= 0) document.getElementById(IDS[h]).scrollIntoView({ behavior: 'smooth' });
+        if (h >= 0) { pin(h); document.getElementById(IDS[h]).scrollIntoView({ behavior: 'smooth' }); }
       } else { sky.coast = true; kickSky(); }
       c.style.cursor = sky.hover >= 0 ? 'pointer' : 'grab';
     });

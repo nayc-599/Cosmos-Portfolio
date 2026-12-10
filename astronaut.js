@@ -351,7 +351,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (hoverT > WD) s.hover = -1;
       else hoverW = smooth(0, WAVE_FADE, hoverT) * (1 - smooth(WD - WAVE_FADE, WD, hoverT));
     }
-    const scrollW = reduce ? 0 : 1 - smooth(0, 0.3, p);       // the greeting wave loops at p = 0, fading out by p = 0.3
+    const scrollW = reduce ? 0 : 1 - smooth(0, 0.4, p);       // the greeting wave loops at p = 0, fading out by p = 0.4
     const waveW = Math.max(scrollW, hoverW);
     const waveT = hoverW > scrollW ? hoverT : t % WD;
 
