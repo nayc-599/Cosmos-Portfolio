@@ -18,14 +18,23 @@ const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1
 // The lights that reach the astronaut in Celestial Journey's Act IV, read live from the site (three r128, legacy light units).
 // Its orange sun and hemisphere light are hidden in that act, so they are left out. Legacy lighting is pi times brighter than
 // current three.js for the same number, hence the * PI below. To stay at two lights, key and travel are folded into one
-// directional light (their intensity-weighted direction sum: exact for diffuse wherever both face the surface), and the
-// origin light (about 1.6% of the key) is dropped.
+// directional light with their combined strength and colour, aimed along the travel light (68% of the total), and the
+// origin light (about 1.6% of the key) is dropped. The key light's visor highlight is put back as a glint on the head.
 const LIGHTS = {
   ambient: [0x2a2740, 0.96],
   key: [0xdfe6ff, 0.55, [-6, 8, 10]],                   // direction the light comes from
   origin: [0xffb347, 1.375 * 0.0114, [-122, -6.5, 55]], // far point light at the origin: its legacy falloff there, as a direction
   travel: [0x9fb4ff, 1.588, [2, 3, 4], 40]              // point light that follows the astronaut
 };
+
+const DEV = /[?&]pose=1\b/.test(location.search); // dev only: exposes the scene for the pose tuner and measurements
+
+// Facing. In Celestial Journey's Act IV the astronaut sits off to the side of the camera's wide frame (cropped down to it
+// here), so its chest, which points along world +Z, is 29.1 deg away from the direction to the camera: it reads as turned
+// to screen right, backpack showing. ASTRO_YAW turns the whole root about world Y: -29.1 deg to face the camera, then
+// another -20 deg toward screen left (the text column). Measured with ?pose=1, which logs it again.
+const ASTRO_YAW = -49.1 * Math.PI / 180;
+const HEAD_LOOK = 0.5; // turn the head this fraction of the way from where it points toward the camera
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -108,6 +117,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (st !== s) return;
       s.link.classList.add('is-in');
       watch(s);
+      if (DEV) window.__astro = { s, THREE, draw: (t) => draw(s, t) };
     } catch (e) {
       // WebGL or the model failed: show nothing, log nothing.
       if (s) { if (st === s) st = null; destroy(s); } else loseContext(gl);
@@ -128,7 +138,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     // Root chain, as in Celestial Journey: astro > tumble > holder > gltf.scene. "tilt" (cursor) is ours, identity at rest.
     const M = pose.model, N = M.normalisation;
     const astro = new THREE.Group();
-    astro.position.fromArray(M.position); astro.quaternion.fromArray(M.quaternion); astro.scale.fromArray(M.scale);
+    astro.position.fromArray(M.position); astro.scale.fromArray(M.scale);
+    astro.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ASTRO_YAW).multiply(new THREE.Quaternion().fromArray(M.quaternion));
     const tilt = new THREE.Group(), tumble = new THREE.Group(), holder = new THREE.Group();
     holder.rotation.y = N.frontYaw;
     const model = gltf.scene;
@@ -181,16 +192,37 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       });
     }
 
+    // Visor glint: the key light's highlight on the visor, which the single light no longer makes. One additive point in head
+    // space (one tiny draw call, no lighting), placed by raycasting the original highlight pixel onto the visor.
+    const head = bones.head42;
+    if (head) {
+      const dot = document.createElement('canvas'); dot.width = dot.height = 32;
+      const dc = dot.getContext('2d'), gr = dc.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,1)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      dc.fillStyle = gr; dc.fillRect(0, 0, 32, 32);
+      const glintTex = new THREE.CanvasTexture(dot); // a few pixels wide: no mipmaps, or it blurs to grey
+      glintTex.generateMipmaps = false; glintTex.minFilter = THREE.LinearFilter;
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute([-2.51, 18.43, 22.16], 3)); // head-local, re-placed after the turn
+      gg.setAttribute('color', new THREE.Float32BufferAttribute([1, 0.93, 0.85], 3));
+      const glints = new THREE.Points(gg, new THREE.PointsMaterial({ size: 3.5, sizeAttenuation: false, map: glintTex, vertexColors: true,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glints.frustumCulled = false; glints.renderOrder = 1;
+      head.add(glints);
+    }
+
     // Lights: ambient + one directional (see LIGHTS).
     const L = LIGHTS, PI = Math.PI;
     scene.add(new THREE.AmbientLight(L.ambient[0], L.ambient[1] * PI));
     // r128 legacy point falloff is (1 - d/range)^2, nearly flat across the figure, so the travel light acts as a direction.
     const tv = L.travel, tvOff = new THREE.Vector3().fromArray(tv[2]);
     const iKey = L.key[1], iTv = tv[1] * Math.pow(1 - tvOff.length() / tv[3], 2);
-    const dir = new THREE.Vector3().fromArray(L.key[2]).normalize().multiplyScalar(iKey).addScaledVector(tvOff.clone().normalize(), iTv);
+    const dir = new THREE.Vector3().fromArray(L.key[2]).normalize().multiplyScalar(iKey).addScaledVector(tvOff.clone().normalize(), iTv); // for strength
     const col = new THREE.Color(L.key[0]).multiplyScalar(iKey).add(new THREE.Color(tv[0]).multiplyScalar(iTv)).multiplyScalar(1 / (iKey + iTv));
     const sun = new THREE.DirectionalLight(col, dir.length() * PI);
-    sun.position.copy(astro.position).add(dir.normalize().multiplyScalar(10));
+    // Aimed like the travel light, so its visor highlight lands where that light's did (the key light's is the glint above),
+    // and turned with the body by ASTRO_YAW about the vertical, same height and strength, so the front is lit as before.
+    sun.position.copy(astro.position).add(tvOff.clone().normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), ASTRO_YAW).multiplyScalar(10));
     sun.target = astro;
     scene.add(sun);
 
@@ -200,6 +232,26 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     camera.position.fromArray(C.positionWorld); camera.up.fromArray(C.up); camera.lookAt(new THREE.Vector3().fromArray(C.targetWorld));
     scene.updateMatrixWorld(true);
     camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
+
+    // Head: in the float pose, turn the visor part of the way toward the camera. Worked out once as a world rotation, then
+    // turned into a local one (neck space) that draw() puts on top of the posed head every frame.
+    const headLook = new THREE.Quaternion();
+    if (head && head.parent) {
+      const hq = head.getWorldQuaternion(new THREE.Quaternion()), hp = head.getWorldPosition(new THREE.Vector3());
+      const hf = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);           // head-local +Z points out of the visor
+      const toCam = camera.position.clone().sub(hp).normalize();
+      const full = new THREE.Quaternion().setFromUnitVectors(hf, toCam);
+      const Q = new THREE.Quaternion().slerp(full, HEAD_LOOK);
+      const pq = head.parent.getWorldQuaternion(new THREE.Quaternion());
+      headLook.copy(pq).invert().multiply(Q).multiply(pq);
+      if (DEV) {
+        const B = bones, flat = (v) => v.setY(0).normalize(), wp = (o) => o.getWorldPosition(new THREE.Vector3());
+        const chest = wp(B.Spine_38), fwd = flat(chest.clone().sub(wp(B.bagPack76))), tc = flat(camera.position.clone().sub(chest));
+        console.log('[astro] facing (with ASTRO_YAW ' + (ASTRO_YAW * 180 / Math.PI).toFixed(1) + ' deg): body', fwd.toArray().map((x) => x.toFixed(3)).join(','),
+          ' to camera', tc.toArray().map((x) => x.toFixed(3)).join(','), ' angle', (Math.atan2(fwd.clone().cross(tc).y, fwd.dot(tc)) * 180 / Math.PI).toFixed(1) + ' deg',
+          ' head to camera before look', (hf.angleTo(toCam) * 180 / Math.PI).toFixed(1) + ' deg');
+      }
+    }
     const v = new THREE.Vector3();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     model.traverse((o) => {
@@ -227,7 +279,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     cap.innerHTML = 'Take the long way<span class="arr">\u2197</span>';
     link.append(canvas, cap); rail.appendChild(link);
 
-    const s = { renderer, scene, camera, astro, astroY: M.position[1], tilt, tumble, model, posed, waveBones, rail, link, canvas, gl,
+    const s = { bones, head, headLook, renderer, scene, camera, astro, astroY: M.position[1], tilt, tumble, model, posed, waveBones, rail, link, canvas, gl,
       idle: pose.idle, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, wave: -1, lastWave: -Infinity, waveDue: false, seen: false,
       tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, waveDur: W && W.duration_s ? W.duration_s : 0, listeners: [],
       textures: [...textures], dirty: true, last: 0, loop: null };
@@ -257,6 +309,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       _e.set(p.off[0] + 0.4 * d, p.off[1] + 0.6 * d, p.off[2] + d);
       p.bone.quaternion.copy(p.rest).multiply(_q.setFromEuler(_e));
     }
+    if (s.head) s.head.quaternion.premultiply(s.headLook);
     const R = I.rootTumble.axes;
     s.tumble.rotation.set(
       Math.sin(t * R.x.frequency_rad_s + R.x.phase_rad) * R.x.amplitude_rad * k,
