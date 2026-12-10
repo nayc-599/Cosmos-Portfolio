@@ -659,7 +659,12 @@
    "scale": 41.399,
    "baseThickness": 0.035
   },
-  "note": "Relaxed, hammock-like: torso reclined 20 deg, shoulders dropped and open, thighs 67/57 deg forward, knees bent 75 deg, feet loose and turned out. Laptop on the thighs tilted 20 deg toward the face; hands by IK with every fingertip 0.02 (about 1.5 cm) above the keyboard. Head 10 deg down, 5 deg tilt. headUp: 8 deg toward the reader (idle lift); headHover: 10 deg (hover). Solved on the rig at ASTRO_YAW -64.1 deg."
+  "note": "Relaxed, hammock-like: torso reclined 20 deg, shoulders dropped and open, thighs 67/57 deg forward, knees bent 75 deg, feet loose and turned out. Laptop on the thighs tilted 20 deg toward the face; hands by IK with every fingertip 0.02 (about 1.5 cm) above the keyboard. Head 10 deg down, 5 deg tilt. headUp: 8 deg toward the reader (idle lift); headHover: 10 deg (hover). Solved on the rig at ASTRO_YAW -64.1 deg.",
+  "typing": {
+   "L_Elbow11": -2.204,
+   "R_Elbow45": -2.228
+  },
+  "typingNote": "Forearm turn (deg, about typingAxes) from the rest height, fingertips 1.5 cm above the keys, down to just touching (0.9 mm above)."
  },
  "boxes": {
   "about": "Drawn body (no laptop) as fractions of the frame crop [left, top, right, bottom]: float = with the wave, bob and sway; seated = p 1 incl. hover look and lift. Used to show the astronaut only when it is fully on screen, and to place the caption.",
