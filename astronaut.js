@@ -24,16 +24,19 @@ const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1
 // Scrolling back up so it is below that line again (plus a few px) fades it out and resets the sequence.
 const TRIGGER = 0.15, UNTRIGGER_PX = 8;
 // The sequence, in seconds since the trigger (its clock only runs while it is being drawn, so off screen it waits):
-//   0-0.4 fade in (CSS), float pose, facing the reader; 0.4-3.0 Celestial Journey's wave, 1.5 cycles, easing in and out;
-//   3.0-4.2 the arm comes down while a closed laptop drifts in from the right edge, turning; 3.6-4.2 the right hand reaches
-//   for it, the left 3.9-4.3 (once the laptop has passed over it: it comes in from the left hand's side);
-//   4.2 caught (it joins the body: Object3D.attach), 4.2-5.4 it eases onto the lap; 4.8-6.0 the body eases into the seated
-//   pose while the right hand lifts the lid 0-110 deg (ease-out, 5.0-5.65) and the left steadies the base; 5.6-6.0 both
-//   hands settle onto the keys; from 6.0 settled idle: typing, breathing, bob, the occasional head lift.
+//   0-0.4 fade in (CSS), float pose, facing the reader; 0.4-3.0 Celestial Journey's wave, 1.5 cycles, easing in and out
+//   (the arm comes down 3.0-3.9). 1.0-3.5, while it waves, the legs drift into the seated leg pose, getting comfortable:
+//   hips first, knees 0.3 s later, ankles 0.5 s later (the right leg a little after the left), so the lap is ready.
+//   3.0-4.05 a closed laptop drifts in slowly from the right edge, turning, and arrives with a little speed left; the hands
+//   reach for it (shoulder, then elbow 0.15 s and wrist 0.25 s later; the left a little after the right) and catch it, and it
+//   carries on 1-2 cm past the hands and springs back (about 0.5 s) while it is lowered onto the thighs (4.05-4.4).
+//   3.3-6.0 the torso eases into its seated lean, slower than the limbs. The right hand moves up to the lid and lifts it,
+//   4.6-5.8, ease-out with a 2 deg bounce. 5.75-6.4 the hands settle onto the keys; the head follows them down 0.3 s behind,
+//   overshooting 2-3 deg. From about 6.6 settled idle: typing in bursts, breathing, a slow noise sway, the occasional head lift.
+// Every chain runs through a spring (see spring()): the sequence sets targets, the springs make the motion.
 const T_WAVE_IN = [0.4, 1.0], T_WAVE_OUT = [3.0, 3.9], WAVE_CYCLES = 1.5, T_WAVE_FULL = [0.4, 3.0];
-const T_DRIFT = [3.0, 4.2], T_REACH = [3.6, 4.2], T_REACH_L = [3.9, 4.3], T_CATCH = [4.2, 5.4], T_SEAT = [4.8, 6.0];
-const T_LIDGRIP = [4.75, 5.05], T_OPEN = [5.0, 5.65], T_SETTLE = [5.6, 6.0], T_TYPE = [6.0, 6.6], T_SETTLED = [5.7, 6.2];
-const T_END = 6.6;                        // everything after this is the idle loop
+const T_DRIFT = [3.0, 4.05], T_TYPE = [6.6, 7.2], T_SETTLED = [6.4, 6.9], T_CHECK = 6.9; // T_CHECK: ?pose=1 checks from here
+const T_END = 7.6;                        // everything after this is the idle loop
 const HAND_WARN_CM = 3;                   // ?pose=1: warn when a hand is further than this from its keyboard target
 // ?pose=1: arm against torso. The torso is a capsule from the pelvis (Hip81) to the chest bone (Spine_38), radius TORSO_R (the
 // suit's front and sides, measured from the mesh; the backpack left out); the sleeve radius is taken off each arm sample.
@@ -73,6 +76,59 @@ const HEAD_LOOK = 0.5; // float pose: turn the head this fraction of the way fro
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+// Springs. Each chain's target is a ramp from 0 to 1 the sequence sets (smoothstep over [a, b] s, or its own target shape);
+// the motion is that target run through a damped spring: smoothing time st s (about how far it lags), damping z (1:
+// critically damped; below 1 it overshoots a little and settles). Computed as the target convolved with the spring's impulse
+// response, sampled once (KN taps), so the pose is still a function of the sequence time alone: scrubbing (?pose=1), reduced
+// motion (straight to T_END) and the pause off screen stay exact.
+const KN = 40;
+function kernel(st, z) {
+  const w = 2 / st, wd = w * Math.sqrt(Math.max(1e-6, 1 - z * z)), len = z >= 1 ? 3.5 * st : 6 / (z * w), dt = len / KN;
+  const tau = new Float32Array(KN), wt = new Float32Array(KN); let sum = 0;
+  for (let i = 0; i < KN; i++) { const t = (i + 0.5) * dt; tau[i] = t; wt[i] = z >= 1 ? t * Math.exp(-w * t) : Math.exp(-z * w * t) * Math.sin(wd * t); sum += wt[i]; }
+  for (let i = 0; i < KN; i++) wt[i] /= sum;
+  return { tau, wt, len };
+}
+const ch = (a, b, st, z = 1, f = null) => ({ a, b, k: kernel(st, z), f });
+// spring(c, q, d): chain c at sequence time q, started d s late. 0 before its start, exactly 1 once it has settled.
+function spring(c, q, d = 0) {
+  q -= d;
+  if (q <= c.a) return 0;
+  if (q - c.b >= c.k.len || q + d >= T_END) return 1;
+  let x = 0;
+  for (let i = 0; i < KN; i++) { const u = q - c.k.tau[i]; x += c.k.wt[i] * (c.f ? c.f(u) : smooth(c.a, c.b, u)); }
+  return x;
+}
+const easeOut = (a, b) => (x) => { const u = clamp01((x - a) / (b - a)); return 1 - (1 - u) * (1 - u); };
+const HEAD_Z = 0.48, LID_Z = 0.74; // head: 2-3 deg past the screen and back; lid: 2 deg past open and back
+const CH = {
+  // legs, during the wave: hips, knees 0.3 s later, ankles 0.5 s later; the right leg 0.12 s after the left
+  L_Thigh82: ch(1.0, 2.4, 0.6), R_Thigh88: ch(1.12, 2.52, 0.6), L_Knee83: ch(1.3, 2.7, 0.55), R_Knee89: ch(1.42, 2.82, 0.55),
+  L_Ankle84: ch(1.5, 2.9, 0.5), R_Ankle90: ch(1.62, 3.02, 0.5),
+  // torso (slower than the limbs), clavicles, the arms' own seated pose (under the hands' IK until they settle on the keys)
+  Spine_16: ch(3.3, 5.2, 0.6), L_Clevicle9: ch(3.45, 5.0, 0.5), R_Clevicle43: ch(3.4, 4.95, 0.5),
+  L_Arm10: ch(4.15, 4.95, 0.45), L_Elbow11: ch(4.25, 5.05, 0.45), L_Wrist12: ch(4.3, 5.1, 0.45),
+  R_Arm44: ch(4.1, 4.9, 0.45), R_Elbow45: ch(4.2, 5.0, 0.45), R_Wrist46: ch(4.25, 5.05, 0.45),
+  // head: part of the way with the torso, the rest down to the screen 0.3 s behind the hands, overshooting a little
+  head42: ch(3.3, 6.45, 0.35, HEAD_Z, (x) => 0.4 * smooth(3.3, 5.2, x) + 0.6 * smooth(6.05, 6.45, x)),
+  root: ch(1.0, 5.2, 0.6),                                           // the small shift that keeps the seated figure centred
+  reachR: ch(3.15, 3.7, 0.35), reachL: ch(3.25, 3.8, 0.35),          // the hands to the laptop (shoulder; elbow, wrist later)
+  lower: ch(4.05, 4.35, 0.3),                                        // the laptop from the catch onto the thighs
+  toLid: ch(4.4, 4.7, 0.35),                                         // the right hand from the base's side to the lid's
+  lid: ch(4.7, 5.5, 0.4, LID_Z, easeOut(4.7, 5.5)),                   // the lid, 0 -> LID_DEG, ease-out
+  settle: ch(5.75, 6.15, 0.35)                                       // both hands from holding it onto the keys
+};
+const REACH_LAG = [0, 0.15, 0.25];                                   // shoulder, elbow, wrist
+// The catch: the laptop arrives with a little speed and carries on CATCH_CM past the hands, a damped spring (CATCH_Z,
+// CATCH_W rad/s: settled in about 0.5 s) pulling it back. CATCH_PEAK: the largest of e^(-z w t) sin(wd t) / wd.
+const CATCH_CM = 1.5, CATCH_Z = 0.5, CATCH_W = 12, CATCH_WD = CATCH_W * Math.sqrt(1 - CATCH_Z * CATCH_Z), CATCH_PEAK = 0.0455;
+// Idle noise: smooth 1D value noise in -1..1 (quintic between hashed knots), for the sway and the typing bursts.
+const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const noise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * f * (f * (f * 6 - 15) + 10); return (hash(i) * (1 - u) + hash(i + 1) * u) * 2 - 1; };
+const SWAY_DEG = [1.6, 1.2], SWAY_KNOT = 3.2;      // spine: two axes, deg; knots this many s apart (features over 5-8 s)
+const HEAD_SWAY_DEG = [1.4, 1.1];                  // head, on top
+
 
 export function mountAstronaut({ section, timeline, room, reduce }) {
   let near = false, fits = false, st = null, building = 0, farTimer = 0;
@@ -180,7 +236,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       watch(s); // the loop fades it in (is-in) once the whole body is on screen
       s.scrollDirty = true; kick(s);
       if (DEV) {
-        window.__astro = { s, THREE, draw: (t) => draw(s, t) };
+        window.__astro = { s, THREE, draw: (t) => draw(s, t), spring, CH };
         const glove = s.hands.reduce((m, h) => m + tip(h.tips[2][0], h.tips[2][1], _v).distanceTo(_v2.setFromMatrixPosition(h.wr.matrixWorld)), 0) / 2;
         const lw = s.hip.getWorldScale(_v).x * s.lap.sc; // the base is 1 laptop unit wide
         console.log('[astro] laptop base width ' + lw.toFixed(4) + ' (' + (lw * 75).toFixed(1) + ' cm) vs glove, wrist to middle fingertip, ' +
@@ -247,7 +303,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
         q: new THREE.Quaternion().fromArray(b.quaternion), amp: d ? d.amplitude : 0, f: d ? d.frequency_rad_s : 0, ph: d ? d.phase_rad : 0,
         seat: SE.bones[name] ? new THREE.Quaternion().fromArray(SE.bones[name]) : null,
         typeAxis: SE.typingAxes[name] ? new THREE.Vector3().fromArray(SE.typingAxes[name]).normalize() : null,
-        typeDeg: SE.typing && SE.typing[name] != null ? SE.typing[name] : TYPE_DEG };
+        typeDeg: SE.typing && SE.typing[name] != null ? SE.typing[name] : TYPE_DEG, ch: CH[name] || null };
       posed.push(e); byName[name] = e;
       bone.quaternion.copy(e.q);
     }
@@ -307,7 +363,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const hand = (side, sd, x) => ({ side, sd, arm: bones[x[0]], el: bones[x[1]], wr: bones[x[2]], mid: bones[x[3]], idx: bones[x[4]], pin: bones[x[5]],
       tips: ['thumb', 'index', 'middle', 'ring', 'pinky'].map((f, i) => { const n = (side === 'L' ? 113 : 147) + 3 * i;
         return [bones[side + '_' + f + '_2' + String(n + 1).slice(-2)], bones[side + '_' + f + '_3' + String(n + 2).slice(-2)]]; }),
-      fk: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], ik: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] });
+      w: [0, 0, 0], fk: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], ik: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] });
     const hands = [hand('L', 1, ['L_Arm10', 'L_Elbow11', 'L_Wrist12', 'L_middle_119', 'L_index_116', 'L_pinky_125']),
       hand('R', -1, ['R_Arm44', 'R_Elbow45', 'R_Wrist46', 'R_middle_153', 'R_index_150', 'R_pinky_159'])];
 
@@ -359,8 +415,10 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       seq: 0, lastNow: 0, pOverride: null, scrollDirty: true, shown: false, classIn: false, handMax: { L: 0, R: 0 }, handLog: 0,
       hovering: false, hw: 0, lift: -1, nextLift: 9 + Math.random() * 3,
       tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, textures: [...textures], dirty: true, last: 0, loop: null };
-    // breathing turns the chest; the clavicles turn back by the same amount, so the arms (and hands on the keys) stay put
-    s.clavAxis = s.breathAxis.clone().applyQuaternion(s.chestRest ? s.chestRest.clone().invert() : new THREE.Quaternion());
+    // breathing and the sway turn the chest; the clavicles are turned and moved back to where they were, so the arms (and the hands on the keys) stay put
+    s.clavPos = s.clav.map((c) => (c ? c.position.clone() : null));
+    // the sway's second axis: across the breathing axis (chest's parent space)
+    s.swayAxis = new THREE.Vector3().crossVectors(s.breathAxis, Math.abs(s.breathAxis.y) < 0.9 ? Y_AXIS : new THREE.Vector3(1, 0, 0)).normalize();
     setYaw(s, ASTRO_YAW, M.quaternion);
     canvas.addEventListener('webglcontextlost', s.onLost = (e) => { e.preventDefault(); if (st === s) { st = null; destroy(s); } });
     return s;
@@ -410,17 +468,17 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     else if (top > TRIGGER * vh + UNTRIGGER_PX) s.shown = false;
   }
 
-  const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qk = [0, 0, 0, 1];
+  const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qk = [0, 0, 0, 1], _qs = new THREE.Quaternion(), _qs2 = new THREE.Quaternion();
+  const _X_AX = new THREE.Vector3(1, 0, 0);
   const TAU = Math.PI * 2, D2R = Math.PI / 180;
 
   // Pose for time t (seconds since load, for the idle motions) and sequence time q (seconds since the trigger).
   // Reduced motion: straight to the settled pose, laptop open, still.
   function draw(s, t) {
-    const q = s.pOverride != null ? s.pOverride * T_END : reduce ? T_END : s.seq;
+    const q = s.pOverride != null ? s.pOverride * T_END : reduce ? T_END : s.seq, sq = q;
     const k = reduce ? 0 : smooth(0, 2.5, t);       // idle eases in from the exact pose
-    const e = smooth(T_SEAT[0], T_SEAT[1], q);      // float -> seated, ease in-out
-    const settled = reduce ? 0 : smooth(T_SETTLED[0], T_SETTLED[1], q); // seated idle: typing, breathing, head lifts
-    const drift = k * (1 - 0.85 * e);
+    const eT = spring(CH.Spine_16, q);              // the torso's progress (bones with no seated pose follow it)
+    const settled = reduce ? 0 : smooth(T_SETTLED[0], T_SETTLED[1], q); // seated idle: typing, breathing, sway, head lifts
 
     // The greeting: Celestial Journey's wave clip from its start at 0.4 s, sped up a little so 0.4-3.0 s holds 1.5 cycles,
     // easing in, then out (the arm coming down).
@@ -429,7 +487,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const waveT = ((Math.max(0, q - T_WAVE_FULL[0]) * rate) % WD + WD) % WD;
 
     // Hover, once settled: the head lifts and turns toward the reader and holds; typing pauses. No wave.
-    const hoverOn = s.hovering && q >= T_SETTLE[1] && !reduce ? 1 : 0;
+    const hoverOn = s.hovering && q >= T_CHECK && !reduce ? 1 : 0;
     s.hw += (hoverOn - s.hw) * HOVER_EASE; if (Math.abs(hoverOn - s.hw) < 0.002) s.hw = hoverOn;
     s.hwBusy = s.hw !== hoverOn;
     const hw = s.hw * settled, typing = (reduce ? 0 : smooth(T_TYPE[0], T_TYPE[1], q)) * (1 - s.hw);
@@ -444,29 +502,47 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       }
     } else { s.lift = -1; if (s.nextLift < t + 3) s.nextLift = t + 3 + Math.random() * 4; }
 
+    // Typing in bursts: a slow noise opens and closes each hand's typing (short pauses between), and the key rhythm wanders.
+    const burst = [smooth(-0.15, 0.3, noise(t * 0.55 + 3.1)), smooth(-0.15, 0.3, noise(t * 0.55 + 17.7))];
+    const tapPh = [t * 10.7 + 2.2 * noise(t * 0.8 + 5.3), t * 13.1 + 1.9 + 2.2 * noise(t * 0.8 + 41.9)];
     for (let i = 0; i < s.posed.length; i++) {
       const b = s.posed[i], q = b.bone.quaternion;
-      // (bones with no seated rotation, the hip and neck, lose their drift as it sits: the laptop rides on the hip)
-      const dr = b.seat ? drift : drift * (1 - e);
+      // each bone eases float -> seated through its own chain's spring (the head's overshoots a little: w goes past 1)
+      const w = b.ch ? spring(b.ch, sq) : eT, wc = Math.min(1, w);
+      // the float drift fades as it sits (bones with no seated rotation, the hip and neck, lose it all: the laptop rides on the hip)
+      const dr = k * (1 - 0.85 * wc) * (b.seat ? 1 : 1 - wc);
       if (dr) {
         const d = Math.sin(t * b.f + b.ph) * b.amp * dr;
         _e.set(b.off[0] + 0.4 * d, b.off[1] + 0.6 * d, b.off[2] + d);
         q.copy(b.rest).multiply(_q.setFromEuler(_e));
       } else q.copy(b.q);
       if (b === s.headE) q.premultiply(s.headLook);
-      if (b.seat && e > 0) q.slerp(b.seat, e);
+      if (b.seat && w > 0) q.slerp(b.seat, w);
       // typing: from the rest height (fingertips 1.5 cm above the keys) down to just touching, never below
-      if (b.typeAxis && typing > 0) q.premultiply(_q.setFromAxisAngle(b.typeAxis, b.typeDeg * D2R * typing * (0.5 - 0.5 * Math.cos(t * (b.name[0] === 'L' ? 10.7 : 13.1) + (b.name[0] === 'L' ? 0 : 1.9)))));
+      if (b.typeAxis && typing > 0) { const h = b.name[0] === 'L' ? 0 : 1; q.premultiply(_q.setFromAxisAngle(b.typeAxis, b.typeDeg * D2R * typing * burst[h] * (0.5 - 0.5 * Math.cos(tapPh[h])))); }
       if (b === s.headE && liftW > 0) q.slerp(s.headUp, liftW * settled);
       if (b === s.headE && hw > 0) q.slerp(s.headHover, hw);
+      // head: its own slow noise sway on top, once settled
+      if (b === s.headE && settled > 0 && k > 0) {
+        const f = settled * k * D2R;
+        q.premultiply(_q.setFromAxisAngle(_X_AX, HEAD_SWAY_DEG[0] * f * noise(t / SWAY_KNOT + 61.3)));
+        q.premultiply(_q.setFromAxisAngle(Y_AXIS, HEAD_SWAY_DEG[1] * f * noise(t / SWAY_KNOT + 87.9)));
+      }
     }
-    // Breathing: the chest rocks 1 deg over 4 s, once seated.
+    // Breathing (the chest rocks 1 deg over 4 s) and a slow noise sway of the spine (1-2 deg, two axes), once seated. The
+    // clavicles turn back by the same amount, so the arms (and the hands on the keys) stay put.
     if (s.chest) {
       s.chest.quaternion.copy(s.chestRest);
+      for (let i = 0; i < 2; i++) if (s.clav[i]) s.clav[i].position.copy(s.clavPos[i]);
       if (settled > 0 && k > 0) {
-        const a = BREATH_DEG * D2R * settled * k * Math.sin(TAU * t / BREATH_S);
-        s.chest.quaternion.premultiply(_q.setFromAxisAngle(s.breathAxis, a));
-        for (const c of s.clav) if (c) c.quaternion.premultiply(_q.setFromAxisAngle(s.clavAxis, -a));
+        const f = settled * k * D2R;
+        _qs.setFromAxisAngle(s.breathAxis, BREATH_DEG * f * Math.sin(TAU * t / BREATH_S) + SWAY_DEG[0] * f * noise(t / SWAY_KNOT + 7.1));
+        _qs.premultiply(_q.setFromAxisAngle(s.swayAxis, SWAY_DEG[1] * f * noise(t / SWAY_KNOT + 23.4)));
+        s.chest.quaternion.premultiply(_qs);
+        // the same turn seen from the chest (where the clavicles hang), undone: rest^-1 R^-1 rest
+        _qs2.copy(s.chestRest).invert().multiply(_qs.invert()).multiply(s.chestRest);
+        // (both where they hang and how they turn, so the shoulders do not move with the chest)
+        for (let i = 0; i < 2; i++) if (s.clav[i]) { s.clav[i].quaternion.premultiply(_qs2); s.clav[i].position.applyQuaternion(_qs2); }
       }
     }
     // Wave on top, slerped from the pose by weight (at weight 0 the arm is exactly the pose, and the rest of the chain at rest).
@@ -485,7 +561,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
 
     // Root: a small shift to keep the seated figure centred, the bob and the sway.
-    s.astro.position.copy(s.astroPos).addScaledVector(s.shift, e);
+    s.astro.position.copy(s.astroPos).addScaledVector(s.shift, spring(CH.root, q));
     if (k) {
       s.astro.position.y += Math.sin(TAU * t / BOB_S) * s.bobAmp * k;
       s.tumble.rotation.set(0, Math.sin(TAU * t / SWAY[3] + 1.3) * SWAY[2] * k, Math.sin(TAU * t / SWAY[1]) * SWAY[0] * k);
@@ -504,7 +580,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
     laptopAndHands(s, q, t);
     s.renderer.render(s.scene, s.camera);
-    if (DEV && s.laptop.visible) { checkTips(s, q); if (q >= T_SETTLE[1]) { checkHands(s, q); checkArms(s, q); } }
+    if (DEV && s.laptop.visible) { checkTips(s, q); if (q >= T_CHECK) { checkHands(s, q); checkArms(s, q); } }
   }
 
   // Laptop and hands, after the body is posed and the root placed. A function of sequence time q (the drift's bob also of
@@ -513,42 +589,59 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cs = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
   const _U = new THREE.Vector3(), _F = new THREE.Vector3(), _S = new THREE.Vector3(), _pole = new THREE.Vector3(), _T = new THREE.Vector3();
   const _Pf = new THREE.Vector3(), _Pg = new THREE.Vector3(), _Qf = new THREE.Quaternion(), _Qg = new THREE.Quaternion();
+  const _dP = new THREE.Vector3();
   const _D = new THREE.Vector3(), _X = new THREE.Vector3(), _O = new THREE.Vector3(), _A = new THREE.Vector3(), _D2 = new THREE.Vector3(), _X2 = new THREE.Vector3(), _O2 = new THREE.Vector3(), _A2 = new THREE.Vector3();
   function laptopAndHands(s, q, t) {
     const lap = s.laptop, L = s.lap;
     lap.visible = q >= T_DRIFT[0];
     if (!lap.visible) { if (lap.parent !== s.scene) s.scene.attach(lap); return; }
-    const lidU = clamp01((q - T_OPEN[0]) / (T_OPEN[1] - T_OPEN[0])), lid = LID_DEG * (1 - (1 - lidU) * (1 - lidU)); // ease-out
+    const lid = LID_DEG * spring(CH.lid, q); // ease-out, a little past open and back
     s.hinge.rotation.x = (lid - 90) * D2R;
     s.glow.emissiveIntensity = 0.35 * smooth(40, 60, lid); // the screen lights up as the lid passes 45 deg
-    const wIK = smooth(T_REACH[0], T_REACH[1], q), wL = smooth(T_REACH_L[0], T_REACH_L[1], q), settle = smooth(T_SETTLE[0], T_SETTLE[1], q);
+    // The drift, in the scene: from just past the canvas's right edge to where it is caught (which follows the body), arcing
+    // toward the camera so it passes in front of the body. Its progress eases in and arrives with a little speed (kv) left.
+    s.scene.updateMatrixWorld();
+    _m.compose(L.catchPos, L.catchQ, _cs.setScalar(L.sc)).premultiply(s.hip.matrixWorld).decompose(_cp, _cq, _cs);
+    const w = _cs.x, dur = T_DRIFT[1] - T_DRIFT[0];
+    _v.copy(_cp).project(s.camera); _v.x = 1; _v.y += 0.1; _v.unproject(s.camera);
+    _v.add(_v2.setFromMatrixColumn(s.camera.matrixWorld, 0).multiplyScalar(0.62 * w));   // start
+    _v3.copy(s.camera.position).sub(_cp).normalize();                                     // toward the camera (the arc)
+    // the path's direction at its end (d/du), and the arrival speed that carries it CATCH_CM past the hands
+    _dP.copy(_cp).sub(_v).addScaledVector(_v3, -Math.PI * 1.8 * w);
+    const v0 = CATCH_CM / 75 / CATCH_PEAK, kv = Math.min(0.6, v0 * dur / _dP.length());
     if (q >= T_DRIFT[1]) {
-      // caught: part of the body from here on, easing from the catch onto the lap
-      if (lap.parent !== s.hip) { s.scene.updateMatrixWorld(); s.hip.attach(lap); }
-      const u = smooth(T_CATCH[0], T_CATCH[1], q);
+      // caught: part of the body from here on. Lowered from the catch onto the lap, plus the carry-on past the hands (in the
+      // direction it was moving) springing back.
+      if (lap.parent !== s.hip) s.hip.attach(lap);
+      const u = spring(CH.lower, q), tc = q - T_DRIFT[1];
       lap.position.lerpVectors(L.catchPos, L.lapPos, u); lap.quaternion.slerpQuaternions(L.catchQ, L.lapQ, u); lap.scale.setScalar(L.sc);
+      const x = v0 * Math.exp(-CATCH_Z * CATCH_W * tc) * Math.sin(CATCH_WD * tc) / CATCH_WD; // world units along the arrival direction
+      if (x) { // into hip space: the offset between two world points carried through the hip's inverse
+        _mi.copy(s.hip.matrixWorld).invert();
+        _v2.copy(lap.position).applyMatrix4(s.hip.matrixWorld);
+        lap.position.add(_v.copy(_v2).addScaledVector(_dP.normalize(), x).applyMatrix4(_mi).sub(_v2.applyMatrix4(_mi)));
+      }
     } else {
-      if (lap.parent !== s.scene) { s.scene.updateMatrixWorld(); s.scene.attach(lap); }
-      s.scene.updateMatrixWorld();
-      // where it will be caught, in the scene (follows the body, so it arrives exactly there)
-      _m.compose(L.catchPos, L.catchQ, _cs.setScalar(L.sc)).premultiply(s.hip.matrixWorld).decompose(_cp, _cq, _cs);
-      const u = smooth(T_DRIFT[0], T_DRIFT[1], q), w = _cs.x;
-      // start: just past the canvas's right edge, a little above the catch
-      _v.copy(_cp).project(s.camera); _v.x = 1; _v.y += 0.1; _v.unproject(s.camera);
-      _v.add(_v2.setFromMatrixColumn(s.camera.matrixWorld, 0).multiplyScalar(0.62 * w));
-      lap.position.lerpVectors(_v, _cp, u);
-      // arc toward the camera on the way, so it passes in front of the body rather than through the backpack
-      lap.position.addScaledVector(_v3.copy(s.camera.position).sub(_cp).normalize(), Math.sin(Math.PI * u) * 1.8 * w);
+      if (lap.parent !== s.scene) s.scene.attach(lap);
+      const sN = smooth(T_DRIFT[0], T_DRIFT[1], q), sl = clamp01((q - T_DRIFT[0]) / dur);
+      const u = sN + kv * (sl * sl * sl - sl * sl); // smoothstep, plus a term with slope kv at the end (zero at both ends)
+      lap.position.lerpVectors(_v, _cp, u).addScaledVector(_v3, Math.sin(Math.PI * u) * 1.8 * w);
       const fade = 1 - smooth(0.7, 1, u);
       lap.position.y += Math.sin(TAU * t / 3.4) * 0.035 * w * fade;
       _q2.setFromAxisAngle(_v2.set(0, 1, 0).applyQuaternion(_cq), DRIFT_TURN * D2R * (1 - u));       // turns 30 deg on the way in
-      _q3.setFromAxisAngle(_v3.set(1, 0, 0).applyQuaternion(_cq), 0.05 * Math.sin(TAU * t / 4.1 + 1) * fade); // gentle rock
+      _q3.setFromAxisAngle(_v2.set(1, 0, 0).applyQuaternion(_cq), 0.05 * Math.sin(TAU * t / 4.1 + 1) * fade); // gentle rock
       lap.quaternion.copy(_cq).premultiply(_q2).premultiply(_q3); lap.scale.copy(_cs);
     }
-    if (wIK > 0 && settle < 1) {
+    // the hands: reach (shoulder first, then elbow and wrist), hold, settle onto the keys; each hand on its own springs
+    const settle = spring(CH.settle, q);
+    if (settle < 1 && q > CH.reachR.a) {
       s.scene.updateMatrixWorld();
-      grip(s, s.hands[0], wL, 0, settle);
-      grip(s, s.hands[1], wIK, smooth(T_LIDGRIP[0], T_LIDGRIP[1], q), settle); // the right hand moves up to the lid to lift it
+      const toLid = spring(CH.toLid, q);
+      for (const h of s.hands) {
+        const c = h.side === 'L' ? CH.reachL : CH.reachR;
+        for (let j = 0; j < 3; j++) h.w[j] = spring(c, q, REACH_LAG[j]);
+        if (h.w[0] > 0) grip(s, h, h.w, h.side === 'R' ? toLid : 0, settle); // the right hand moves up to the lid to lift it
+      }
     }
   }
 
@@ -558,7 +651,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   // Settling onto the keys (settle 0-1): the wrist travels from the grip to its place in the seated pose along an arc that
   // lifts up and back toward the astronaut (clear of the base and the lid), moving back before it moves across (so it
   // leaves the lid's side without passing through its edge), turning from one orientation to the other.
-  function grip(s, h, w, toLid, settle) {
+  function grip(s, h, ws, toLid, settle) {
+    const w = ws[0]; // the shoulder's: the path; the elbow and the wrist follow on their own (ws[1], ws[2])
     const sd = h.sd;
     h.fk[0].copy(h.arm.quaternion); h.fk[1].copy(h.el.quaternion); h.fk[2].copy(h.wr.quaternion);
     _Pf.setFromMatrixPosition(h.wr.matrixWorld); h.wr.getWorldQuaternion(_Qf); // the seated pose's wrist (on the keys)
@@ -585,7 +679,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       _T.addScaledVector(_O, GRIP_CLEAR - m);
     }
     twoBone(h.arm, h.el, h.wr, _T, _pole); aimBone(h.wr, h.mid, _D); rollBone(h.wr, _D, h.idx, h.pin, _X);
-    if (w < 1) {
+    if (ws[2] < 1) {
       // reaching for it: from the posed wrist to the grip along an arc that comes in from outside the laptop's side
       _Pg.setFromMatrixPosition(h.wr.matrixWorld); h.wr.getWorldQuaternion(_Qg);
       const unit = _v.setFromMatrixColumn(s.laptop.matrixWorld, 0).length(), arc = Math.sin(Math.PI * w) * unit;
@@ -593,8 +687,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       twoBone(h.arm, h.el, h.wr, _T, _pole);
       h.wr.parent.getWorldQuaternion(_qc).invert(); h.wr.quaternion.copy(_qc.multiply(_Qf.slerp(_Qg, w))); h.wr.updateMatrixWorld(true);
       h.ik[0].copy(h.arm.quaternion); h.ik[1].copy(h.el.quaternion); h.ik[2].copy(h.wr.quaternion);
-      const f = smooth(0, 0.2, w); // the first bit: out of the posed arm exactly
-      h.arm.quaternion.slerpQuaternions(h.fk[0], h.ik[0], f); h.el.quaternion.slerpQuaternions(h.fk[1], h.ik[1], f); h.wr.quaternion.slerpQuaternions(h.fk[2], h.ik[2], f);
+      // out of the posed arm: shoulder first, the elbow and the wrist a little later (overlap)
+      h.arm.quaternion.slerpQuaternions(h.fk[0], h.ik[0], ws[0]); h.el.quaternion.slerpQuaternions(h.fk[1], h.ik[1], ws[1]); h.wr.quaternion.slerpQuaternions(h.fk[2], h.ik[2], ws[2]);
     } else if (settle > 0) {
       _Pg.setFromMatrixPosition(h.wr.matrixWorld); h.wr.getWorldQuaternion(_Qg);
       const lm = s.laptop.matrixWorld, unit = _v.setFromMatrixColumn(lm, 0).length(), arc = Math.sin(Math.PI * settle) * unit;
