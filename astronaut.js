@@ -35,7 +35,7 @@ const T_DRIFT = [3.0, 4.2], T_REACH = [3.6, 4.2], T_REACH_L = [3.9, 4.3], T_CATC
 const T_LIDGRIP = [4.75, 5.05], T_OPEN = [5.0, 5.65], T_SETTLE = [5.6, 6.0], T_TYPE = [6.0, 6.6], T_SETTLED = [5.7, 6.2];
 const T_END = 6.6;                        // everything after this is the idle loop
 const HAND_WARN_CM = 3;                   // ?pose=1: warn when a hand is further than this from its keyboard target
-const LID_DEG = 110, DRIFT_TURN = 30;     // lid fully open; the laptop's turn over the drift (deg)
+const LID_DEG = 105, DRIFT_TURN = 30;     // lid fully open; the laptop's turn over the drift (deg)
 const GRIP_CLEAR = 0.006;                 // fingertips this far outside the laptop's sides while holding it (world units)
 const TYPE_DEG = 2;                       // forearm typing fallback (pose.seated.typing gives the measured range)
 const BREATH_DEG = 0.5, BREATH_S = 4;     // chest: 1 deg in all, over 4 s
@@ -273,10 +273,12 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       head.add(glints);
     }
 
-    // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open 110 deg, its glowing
+    // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open LID_DEG, its glowing
     // face toward the astronaut and its back to the reader. Drifts in during the sequence (see T_DRIFT).
     // It starts in the scene (drifting in, closed) and joins the hip bone when caught. Laptop units: 1 = its width.
-    const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.55, metalness: 0.3 });
+    // Light silver so it reads against the suit and the dark page; a lighter edge along the lid's top and the hinge.
+    const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x9a9da6, roughness: 0.5, metalness: 0.2 });
+    const edge = new THREE.MeshStandardMaterial({ color: 0xd8dbe2, roughness: 0.35, metalness: 0.2 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0 });
     const laptop = new THREE.Group(), hinge = new THREE.Group();
     const TH = LP.baseThickness || 0.035, LT = 0.025;
@@ -284,6 +286,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, 0.64, LT), [grey, grey, grey, grey, grey, glow]); // -z face glows
     hinge.position.set(0, TH / 2 + LT / 2, 0.34); hinge.rotation.x = (LID_DEG - 90) * Math.PI / 180; // closed at -90
     lapScreen.position.y = 0.32; hinge.add(lapScreen); laptop.add(lapBase, hinge);
+    const lidEdge = new THREE.Mesh(new THREE.BoxGeometry(1.004, 0.014, LT + 0.004), edge); lidEdge.position.y = 0.32 - 0.006; lapScreen.add(lidEdge);
+    const hingeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.02), edge); hingeEdge.position.set(0, TH / 2 + 0.002, 0.335); laptop.add(hingeEdge);
     laptop.visible = false;
     scene.add(laptop);
     const lapQ = new THREE.Quaternion().fromArray(LP.quaternion), lapPos = new THREE.Vector3().fromArray(LP.position);
