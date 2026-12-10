@@ -38,7 +38,7 @@ const HAND_WARN_CM = 3;                   // ?pose=1: warn when a hand is furthe
 // ?pose=1: arm against torso. The torso is a capsule from the pelvis (Hip81) to the chest bone (Spine_38), radius TORSO_R (the
 // suit's front and sides, measured from the mesh; the backpack left out); the sleeve radius is taken off each arm sample.
 const TORSO_R = 0.27, SLEEVE_R = [0.1, 0.09], ARM_WARN_CM = 2; // sleeve: upper arm, forearm (world units; 1 cm is about 1/75)
-const LID_DEG = 105, DRIFT_TURN = 30;     // lid fully open; the laptop's turn over the drift (deg)
+const LID_DEG = 100, DRIFT_TURN = 30;     // lid fully open; the laptop's turn over the drift (deg)
 const GRIP_CLEAR = 0.006;                 // fingertips this far outside the laptop's sides while holding it (world units)
 const TYPE_DEG = 2;                       // forearm typing fallback (pose.seated.typing gives the measured range)
 const BREATH_DEG = 0.5, BREATH_S = 4;     // chest: 1 deg in all, over 4 s
@@ -283,19 +283,21 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open LID_DEG, its glowing
     // face toward the astronaut and its back to the reader. Drifts in during the sequence (see T_DRIFT).
     // It starts in the scene (drifting in, closed) and joins the hip bone when caught. Laptop units: 1 = its width.
-    // Light silver so it reads against the suit and the dark page; a lighter edge along the lid's top and the hinge.
-    // (a faint self-light keeps the lid's back, which faces away from the light and toward the reader, silver rather than black)
-    const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x9a9da6, roughness: 0.5, metalness: 0.2, emissive: 0x9a9da6, emissiveIntensity: 0.16 });
-    const edge = new THREE.MeshStandardMaterial({ color: 0xd8dbe2, roughness: 0.35, metalness: 0.2 });
+    // Near-black (lid a little darker than the base), with a thin lighter edge along the lid's top and sides and the hinge so it
+    // keeps its outline against the dark page.
+    const LP = SE.laptop, base = new THREE.MeshStandardMaterial({ color: 0x3a3d46, roughness: 0.6, metalness: 0 });
+    const lidM = new THREE.MeshStandardMaterial({ color: 0x2a2c33, roughness: 0.6, metalness: 0 });
+    const edge = new THREE.MeshStandardMaterial({ color: 0x5a5d66, roughness: 0.6, metalness: 0 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0 });
     const laptop = new THREE.Group(), hinge = new THREE.Group();
-    // proportions (laptop units, 1 = its width, which pose.seated.laptop.scale sets to 2.6 glove lengths): depth, thickness, lid height
+    // proportions (laptop units, 1 = its width, which pose.seated.laptop.scale sets to 2.0 glove lengths): depth, thickness, lid height
     const TH = LP.baseThickness || 0.035, LT = 0.025, DEP = LP.depth || 0.68, LH = LP.lidHeight || 0.64;
-    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, TH, DEP), grey);
-    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, LH, LT), [grey, grey, grey, grey, grey, glow]); // -z face glows
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, TH, DEP), base);
+    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, LH, LT), [lidM, lidM, lidM, lidM, lidM, glow]); // -z face glows
     hinge.position.set(0, TH / 2 + LT / 2, DEP / 2); hinge.rotation.x = (LID_DEG - 90) * Math.PI / 180; // closed at -90
     lapScreen.position.y = LH / 2; hinge.add(lapScreen); laptop.add(lapBase, hinge);
     const lidEdge = new THREE.Mesh(new THREE.BoxGeometry(1.004, 0.014, LT + 0.004), edge); lidEdge.position.y = LH / 2 - 0.006; lapScreen.add(lidEdge);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.014, LH, LT + 0.004), edge); e.position.x = sx * 0.495; lapScreen.add(e); }
     const hingeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.02), edge); hingeEdge.position.set(0, TH / 2 + 0.002, DEP / 2 - 0.005); laptop.add(hingeEdge);
     laptop.visible = false;
     scene.add(laptop);
@@ -596,7 +598,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     } else if (settle > 0) {
       _Pg.setFromMatrixPosition(h.wr.matrixWorld); h.wr.getWorldQuaternion(_Qg);
       const lm = s.laptop.matrixWorld, unit = _v.setFromMatrixColumn(lm, 0).length(), arc = Math.sin(Math.PI * settle) * unit;
-      _T.lerpVectors(_Pg, _Pf, smooth(0.2, 1, settle)).addScaledVector(_v.set(0, 1, 0).transformDirection(lm), 0.32 * arc).addScaledVector(_v2.set(0, 0, -1).transformDirection(lm), 0.3 * arc);
+      _T.lerpVectors(_Pg, _Pf, smooth(0.2, 1, settle)).addScaledVector(_v.set(0, 1, 0).transformDirection(lm), 0.32 * arc).addScaledVector(_v2.set(0, 0, -1).transformDirection(lm), 0.15 * arc);
       twoBone(h.arm, h.el, h.wr, _T, _pole);
       h.wr.parent.getWorldQuaternion(_qc).invert(); h.wr.quaternion.copy(_qc.multiply(_Qg.slerp(_Qf, settle))); h.wr.updateMatrixWorld(true);
       h.ik[0].copy(h.arm.quaternion); h.ik[1].copy(h.el.quaternion); h.ik[2].copy(h.wr.quaternion);

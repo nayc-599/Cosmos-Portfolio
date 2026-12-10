@@ -512,9 +512,9 @@
  },
  "seated": {
   "rootShift": [
-   0.02788,
-   -0.09699,
-   -0.02333
+   0.02893,
+   -0.09411,
+   -0.02408
   ],
   "bones": {
    "Spine_16": [
@@ -572,70 +572,70 @@
     0.85524
    ],
    "L_Arm10": [
-    0.0545,
-    -0.24918,
-    -0.35668,
-    0.89873
+    0.02324,
+    -0.28953,
+    -0.3484,
+    0.89121
    ],
    "R_Arm44": [
-    -0.1011,
-    0.20573,
-    -0.37777,
-    0.89708
+    -0.0243,
+    0.28098,
+    -0.32429,
+    0.90294
    ],
    "L_Elbow11": [
-    -0.03976,
-    0.79653,
-    0.15446,
-    -0.58318
+    -0.06664,
+    0.75145,
+    0.25368,
+    -0.60542
    ],
    "R_Elbow45": [
-    0.01611,
-    -0.79481,
-    0.26255,
-    -0.54688
+    0.03763,
+    -0.6975,
+    0.41545,
+    -0.58265
    ],
    "L_Wrist12": [
-    0.37617,
-    0.35963,
-    -0.20164,
-    0.82977
+    0.3992,
+    0.384,
+    -0.08035,
+    0.82869
    ],
    "R_Wrist46": [
-    0.41381,
-    0.47781,
-    0.10534,
-    -0.76769
+    0.39738,
+    0.47765,
+    -0.0547,
+    -0.78163
    ],
    "head42": [
-    0.18187,
-    -0.02794,
-    -0.01559,
-    0.9828
+    0.1819,
+    -0.02529,
+    -0.01515,
+    0.98287
    ]
   },
   "headUp": [
-   0.13634,
-   0.02378,
-   -0.00743,
-   0.99035
+   0.13611,
+   0.0262,
+   -0.00692,
+   0.99032
   ],
   "headHover": [
-   0.12485,
-   0.03671,
-   -0.00538,
-   0.99148
+   0.12455,
+   0.03906,
+   -0.00485,
+   0.99143
   ],
   "typingAxes": {
    "L_Elbow11": [
     0,
-    -0.96649,
-    -0.25672
+    -0.90679,
+    -0.42159
    ],
    "R_Elbow45": [
     0,
-    0.93988,
-    -0.3415
+    0.82438,
+    -0.56604
    ]
   },
   "breathAxis": [
@@ -646,17 +646,17 @@
   "laptop": {
    "parent": "Hip81",
    "position": [
-    -0.13499,
-    19.04758,
-    52.01958
+    -0.12224,
+    16.90386,
+    48.20281
    ],
    "quaternion": [
-    0.03786,
-    -0.04285,
-    0.00235,
-    0.99836
+    -0.00572,
+    -0.04305,
+    0.00428,
+    0.99905
    ],
-   "scale": 71.851,
+   "scale": 55.27,
    "baseThickness": 0.06,
    "depth": 0.7,
    "lidHeight": 0.7
@@ -664,19 +664,19 @@
   "keyTargets": {
    "L": [
     0.25,
-    0.06815,
-    0.08
+    0.0796,
+    0.2
    ],
    "R": [
     -0.25,
-    0.06815,
-    0.08
+    0.07959,
+    0.2
    ]
   },
-  "note": "The earlier seated pose (commit 9c018b5) with changes, solved on the rig at ASTRO_YAW -57.1 deg: torso 8 deg further back; legs floating, shins 13/11 deg forward of vertical, knees 94/98 deg (inside angle), so one knee is higher, hips opened 13 deg, feet pointed 30 deg and turned out 12 deg (soles 8-12 deg off straight down). Laptop: 2.6 glove lengths wide (glove, wrist to middle fingertip: 0.2937; laptop 0.7635, 0.85 of the suit's outer shoulder width), 0.7 as deep, 0.06 thick, lid as tall as the base is deep, open 105 deg with the lit face toward the visor. On the thighs, centred, its near edge just clear of the belly, turned 5 deg toward the reader and tipped hinge-down 15 deg from the thighs' line. Hands by two-bone IK with the pole out to the side of the body (elbows out about 45 deg and 11-14 deg forward, the smallest angle at which each arm clears the torso capsule by 2 cm; see checkArms in astronaut.js): the four fingertips' centre on keyTargets (laptop space), the lowest fingertip 0.02 (about 1.5 cm) above the keys. Head 22 deg below the horizontal, turned to the screen. headUp: 8 deg toward the reader (idle lift); headHover: 10 deg (hover).",
+  "note": "The earlier seated pose (commit 9c018b5) with changes, solved on the rig at ASTRO_YAW -57.1 deg: torso 8 deg further back; legs floating, shins 13/11 deg forward of vertical, knees 94/98 deg (inside angle), so one knee is higher, hips opened 13 deg, feet pointed 30 deg and turned out 12 deg (soles 8-12 deg off straight down). Laptop: 2.0 glove lengths wide (glove, wrist to middle fingertip: 0.2937; laptop 0.5873), 0.7 as deep, 0.06 thick, lid as tall as the base is deep, open 100 deg with the lit face toward the visor. On the thighs, centred, its near edge just clear of the belly, turned 5 deg toward the reader and tipped hinge-down 10 deg from the thighs' line. Hands by two-bone IK with the pole out to the side of the body (elbows out about 46-52 deg and 22-30 deg forward, the smallest angle at which each arm clears the torso capsule by 2 cm; see checkArms in astronaut.js): the four fingertips' centre on keyTargets (laptop space), the lowest fingertip 0.02 (about 1.5 cm) above the keys. Head 22 deg below the horizontal, turned to the screen. headUp: 8 deg toward the reader (idle lift); headHover: 10 deg (hover).",
   "typing": {
-   "L_Elbow11": -2.4,
-   "R_Elbow45": -2.457
+   "L_Elbow11": -2.447,
+   "R_Elbow45": -3.092
   },
   "typingNote": "Typing: degrees about typingAxes at a full press, taking the lowest fingertip from its rest height (1.5 cm above the keys) down to 0.06 cm; the motion is one-sided (rest to press), never below the keys."
  },
@@ -689,10 +689,10 @@
    0.944
   ],
   "seated": [
-   0.1383,
-   0.1665,
-   0.8398,
-   0.7464
+   0.1385,
+   0.1661,
+   0.8331,
+   0.7459
   ]
  }
 }
