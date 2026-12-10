@@ -11,13 +11,30 @@
   "facing": "The root is turned by ASTRO_YAW in astronaut.js; bone-local values do not depend on it. frame was computed with it."
  },
  "model": {
-  "position": [121.995687, 6.501216, -55.000314],
-  "quaternion": [0, 0, 0, 1],
-  "scale": [1, 1, 1],
+  "position": [
+   121.995687,
+   6.501216,
+   -55.000314
+  ],
+  "quaternion": [
+   0,
+   0,
+   0,
+   1
+  ],
+  "scale": [
+   1,
+   1,
+   1
+  ],
   "normalisation": {
    "astroHeight": 2.519951,
    "gltfSceneScale": 1.062616,
-   "gltfScenePosition": [0, -1.259358, 0.067667],
+   "gltfScenePosition": [
+    0,
+    -1.259358,
+    0.067667
+   ],
    "frontYaw": 0,
    "detectedFrontSign": 1
   }
@@ -26,109 +43,378 @@
   "fov_deg": 52,
   "near": 0.1,
   "far": 2400,
-  "positionWorld": [100, 12, -13],
-  "targetWorld": [100, 9, -56],
-  "up": [0, 1, 0]
+  "positionWorld": [
+   100,
+   12,
+   -13
+  ],
+  "targetWorld": [
+   100,
+   9,
+   -56
+  ],
+  "up": [
+   0,
+   1,
+   0
+  ]
  },
- "frame": [1305.74568, 520.16009, 57.72017, 78.092],
+ "frame": [
+  1303.74568,
+  520.16009,
+  57.72017,
+  78.092
+ ],
  "float": {
   "bones": {
    "L_Wrist12": {
-    "restQuaternion": [0, 0, 0, 1],
-    "offsetEulerXYZ": [0, -0.16, -0.12],
-    "quaternion": [0.004792, -0.079771, -0.059772, 0.995008]
+    "restQuaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "offsetEulerXYZ": [
+     0,
+     -0.16,
+     -0.12
+    ],
+    "quaternion": [
+     0.004792,
+     -0.079771,
+     -0.059772,
+     0.995008
+    ]
    },
    "R_Wrist46": {
-    "restQuaternion": [0, 0, 0, 1],
-    "offsetEulerXYZ": [0.1, 0.03, -0.05],
-    "quaternion": [0.049583, 0.016225, -0.024214, 0.998345]
+    "restQuaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "offsetEulerXYZ": [
+     0.1,
+     0.03,
+     -0.05
+    ],
+    "quaternion": [
+     0.049583,
+     0.016225,
+     -0.024214,
+     0.998345
+    ]
    },
    "L_Elbow11": {
-    "restQuaternion": [0, -0.017452, 0, 0.999848],
-    "offsetEulerXYZ": [0.12, -0.72, 0.03],
-    "quaternion": [0.050956, -0.368697, -0.00622, 0.928131]
+    "restQuaternion": [
+     0,
+     -0.017452,
+     0,
+     0.999848
+    ],
+    "offsetEulerXYZ": [
+     0.12,
+     -0.72,
+     0.03
+    ],
+    "quaternion": [
+     0.050956,
+     -0.368697,
+     -0.00622,
+     0.928131
+    ]
    },
    "R_Elbow45": {
-    "restQuaternion": [0, 0.017452, 0, 0.999848],
-    "offsetEulerXYZ": [0.05, 0.6, -0.09],
-    "quaternion": [0.009944, 0.312815, -0.035761, 0.949089]
+    "restQuaternion": [
+     0,
+     0.017452,
+     0,
+     0.999848
+    ],
+    "offsetEulerXYZ": [
+     0.05,
+     0.6,
+     -0.09
+    ],
+    "quaternion": [
+     0.009944,
+     0.312815,
+     -0.035761,
+     0.949089
+    ]
    },
    "L_Arm10": {
-    "restQuaternion": [-0.002871, -0.101398, 0.015809, 0.994716],
-    "offsetEulerXYZ": [-0.12, -0.34, -0.86],
-    "quaternion": [0.05748, -0.269191, -0.382376, 0.882055]
+    "restQuaternion": [
+     -0.002871,
+     -0.101398,
+     0.015809,
+     0.994716
+    ],
+    "offsetEulerXYZ": [
+     -0.12,
+     -0.34,
+     -0.86
+    ],
+    "quaternion": [
+     0.05748,
+     -0.269191,
+     -0.382376,
+     0.882055
+    ]
    },
    "R_Arm44": {
-    "restQuaternion": [0.002871, 0.101398, 0.015809, 0.994716],
-    "offsetEulerXYZ": [0.18, 0.4, -0.92],
-    "quaternion": [-0.052069, 0.305808, -0.399655, 0.862581]
+    "restQuaternion": [
+     0.002871,
+     0.101398,
+     0.015809,
+     0.994716
+    ],
+    "offsetEulerXYZ": [
+     0.18,
+     0.4,
+     -0.92
+    ],
+    "quaternion": [
+     -0.052069,
+     0.305808,
+     -0.399655,
+     0.862581
+    ]
    },
    "L_Clevicle9": {
-    "restQuaternion": [0.061288, 0.12195, 0.007545, 0.990614],
-    "offsetEulerXYZ": [0, 0, 0],
-    "quaternion": [0.061288, 0.12195, 0.007545, 0.990614]
+    "restQuaternion": [
+     0.061288,
+     0.12195,
+     0.007545,
+     0.990614
+    ],
+    "offsetEulerXYZ": [
+     0,
+     0,
+     0
+    ],
+    "quaternion": [
+     0.061288,
+     0.12195,
+     0.007545,
+     0.990614
+    ]
    },
    "R_Clevicle43": {
-    "restQuaternion": [0.007545, 0.990614, 0.061288, 0.12195],
-    "offsetEulerXYZ": [0.12, 0, 0],
-    "quaternion": [0.014844, 0.992506, 0.001776, 0.121278]
+    "restQuaternion": [
+     0.007545,
+     0.990614,
+     0.061288,
+     0.12195
+    ],
+    "offsetEulerXYZ": [
+     0.12,
+     0,
+     0
+    ],
+    "quaternion": [
+     0.014844,
+     0.992506,
+     0.001776,
+     0.121278
+    ]
    },
    "L_Ankle84": {
-    "restQuaternion": [0.002284, 0.006292, 0.406559, 0.9136],
-    "offsetEulerXYZ": [0.2, 0, 0],
-    "quaternion": [0.09348, 0.046849, 0.4039, 0.908808]
+    "restQuaternion": [
+     0.002284,
+     0.006292,
+     0.406559,
+     0.9136
+    ],
+    "offsetEulerXYZ": [
+     0.2,
+     0,
+     0
+    ],
+    "quaternion": [
+     0.09348,
+     0.046849,
+     0.4039,
+     0.908808
+    ]
    },
    "R_Ankle90": {
-    "restQuaternion": [-0.002284, -0.006292, 0.406559, 0.9136],
-    "offsetEulerXYZ": [0.24, 0, 0],
-    "quaternion": [0.107102, 0.042424, 0.404388, 0.907303]
+    "restQuaternion": [
+     -0.002284,
+     -0.006292,
+     0.406559,
+     0.9136
+    ],
+    "offsetEulerXYZ": [
+     0.24,
+     0,
+     0
+    ],
+    "quaternion": [
+     0.107102,
+     0.042424,
+     0.404388,
+     0.907303
+    ]
    },
    "L_Thigh82": {
-    "restQuaternion": [-0.482126, 0.517629, 0.488624, -0.510746],
-    "offsetEulerXYZ": [-0.34, 0.07, 0.22],
-    "quaternion": [-0.361322, 0.44915, 0.486028, -0.656877]
+    "restQuaternion": [
+     -0.482126,
+     0.517629,
+     0.488624,
+     -0.510746
+    ],
+    "offsetEulerXYZ": [
+     -0.34,
+     0.07,
+     0.22
+    ],
+    "quaternion": [
+     -0.361322,
+     0.44915,
+     0.486028,
+     -0.656877
+    ]
    },
    "R_Thigh88": {
-    "restQuaternion": [0.488624, -0.510746, -0.482126, 0.517629],
-    "offsetEulerXYZ": [0.14, -0.14, 0.3],
-    "quaternion": [0.399675, -0.642553, -0.409155, 0.50988]
+    "restQuaternion": [
+     0.488624,
+     -0.510746,
+     -0.482126,
+     0.517629
+    ],
+    "offsetEulerXYZ": [
+     0.14,
+     -0.14,
+     0.3
+    ],
+    "quaternion": [
+     0.399675,
+     -0.642553,
+     -0.409155,
+     0.50988
+    ]
    },
    "L_Knee83": {
-    "restQuaternion": [0, 0, -0.035236, 0.999379],
-    "offsetEulerXYZ": [0, 0, -0.44],
-    "quaternion": [0, 0, -0.252481, 0.967602]
+    "restQuaternion": [
+     0,
+     0,
+     -0.035236,
+     0.999379
+    ],
+    "offsetEulerXYZ": [
+     0,
+     0,
+     -0.44
+    ],
+    "quaternion": [
+     0,
+     0,
+     -0.252481,
+     0.967602
+    ]
    },
    "R_Knee89": {
-    "restQuaternion": [0, 0, -0.035236, 0.999379],
-    "offsetEulerXYZ": [-0.04, 0.2, -0.58],
-    "quaternion": [-0.044411, 0.091577, -0.319771, 0.942013]
+    "restQuaternion": [
+     0,
+     0,
+     -0.035236,
+     0.999379
+    ],
+    "offsetEulerXYZ": [
+     -0.04,
+     0.2,
+     -0.58
+    ],
+    "quaternion": [
+     -0.044411,
+     0.091577,
+     -0.319771,
+     0.942013
+    ]
    },
    "head42": {
-    "restQuaternion": [0, 0, 0, 1],
-    "offsetEulerXYZ": [0.04, 0.06, -0.02],
-    "quaternion": [0.019689, 0.030188, -0.009393, 0.999306]
+    "restQuaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "offsetEulerXYZ": [
+     0.04,
+     0.06,
+     -0.02
+    ],
+    "quaternion": [
+     0.019689,
+     0.030188,
+     -0.009393,
+     0.999306
+    ]
    },
    "neck41": {
-    "restQuaternion": [0.06175, 0, 0, 0.998092],
-    "offsetEulerXYZ": [0.05, 0.04, 0],
-    "quaternion": [0.086663, 0.019923, 0.001733, 0.996037]
+    "restQuaternion": [
+     0.06175,
+     0,
+     0,
+     0.998092
+    ],
+    "offsetEulerXYZ": [
+     0.05,
+     0.04,
+     0
+    ],
+    "quaternion": [
+     0.086663,
+     0.019923,
+     0.001733,
+     0.996037
+    ]
    },
    "Spine_16": {
-    "restQuaternion": [-0.021586, 0, 0, 0.999767],
-    "offsetEulerXYZ": [-0.07, 0.03, 0.04],
-    "quaternion": [-0.05624, 0.016103, 0.019116, 0.998104]
+    "restQuaternion": [
+     -0.021586,
+     0,
+     0,
+     0.999767
+    ],
+    "offsetEulerXYZ": [
+     -0.07,
+     0.03,
+     0.04
+    ],
+    "quaternion": [
+     -0.05624,
+     0.016103,
+     0.019116,
+     0.998104
+    ]
    },
    "Hip81": {
-    "restQuaternion": [0, 0, 0, 1],
-    "offsetEulerXYZ": [-0.08, 0.03, 0.03],
-    "quaternion": [-0.039756, 0.015586, 0.014386, 0.998984]
+    "restQuaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "offsetEulerXYZ": [
+     -0.08,
+     0.03,
+     0.03
+    ],
+    "quaternion": [
+     -0.039756,
+     0.015586,
+     0.014386,
+     0.998984
+    ]
    }
   },
   "drift": {
    "axisFactors": {
     "x": 0.4,
     "y": 0.6,
-    "z": 1.0
+    "z": 1
    },
    "bones": {
     "L_Wrist12": {
@@ -225,34 +511,169 @@
   }
  },
  "seated": {
-  "rootShift": [0.05294, -0.0634, -0.05843],
+  "rootShift": [
+   -0.10531,
+   0.02514,
+   0.04511
+  ],
   "bones": {
-   "Spine_16": [0.03286, 0.0177, 0.01715, 0.99916],
-   "L_Thigh82": [0.03723, 0.65408, 0.04672, -0.75406],
-   "R_Thigh88": [0.02716, 0.75246, 0.04942, -0.65621],
-   "L_Knee83": [0.02651, 0.10158, -0.74261, 0.66145],
-   "R_Knee89": [-0.06204, 0.12063, -0.73975, 0.65907],
-   "L_Ankle84": [-0.12515, 0.02644, -0.54025, -0.83173],
-   "R_Ankle90": [-0.12456, 0.00243, -0.54089, -0.83182],
-   "L_Arm10": [0.0796, -0.27691, -0.47685, 0.83042],
-   "R_Arm44": [-0.11524, 0.23875, -0.4963, 0.82669],
-   "L_Elbow11": [-0.12656, 0.66969, 0.23408, -0.69333],
-   "R_Elbow45": [-0.07041, 0.63896, -0.30896, 0.70094],
-   "L_Wrist12": [0.57843, 0.21015, 0.22777, 0.75457],
-   "R_Wrist46": [-0.64896, -0.18667, 0.24694, 0.695],
-   "head42": [0.09326, -0.01834, -0.01571, 0.99535]
+   "Spine_16": [
+    -0.22685,
+    0.01254,
+    0.02114,
+    0.97362
+   ],
+   "L_Clevicle9": [
+    0.05313,
+    0.18913,
+    -0.04884,
+    0.9793
+   ],
+   "R_Clevicle43": [
+    -0.03741,
+    0.98072,
+    -0.00568,
+    0.19172
+   ],
+   "L_Thigh82": [
+    -0.07306,
+    0.6142,
+    0.15118,
+    -0.77108
+   ],
+   "R_Thigh88": [
+    -0.15081,
+    0.74305,
+    0.20856,
+    -0.61777
+   ],
+   "L_Knee83": [
+    0.0266,
+    0.10194,
+    -0.59463,
+    0.79707
+   ],
+   "R_Knee89": [
+    -0.07758,
+    0.05378,
+    -0.6009,
+    0.79373
+   ],
+   "L_Ankle84": [
+    -0.08557,
+    -0.06485,
+    -0.44438,
+    -0.88938
+   ],
+   "R_Ankle90": [
+    -0.16061,
+    0.08434,
+    -0.51347,
+    -0.83872
+   ],
+   "L_Arm10": [
+    0.18985,
+    -0.13811,
+    -0.52864,
+    0.81573
+   ],
+   "R_Arm44": [
+    -0.23716,
+    0.10515,
+    -0.53416,
+    0.8046
+   ],
+   "L_Elbow11": [
+    -0.11445,
+    0.2922,
+    0.37255,
+    -0.87334
+   ],
+   "R_Elbow45": [
+    -0.04621,
+    0.26208,
+    -0.39593,
+    0.87887
+   ],
+   "L_Wrist12": [
+    0.67919,
+    -0.08313,
+    0.53595,
+    0.49451
+   ],
+   "R_Wrist46": [
+    0.71603,
+    -0.12587,
+    -0.52717,
+    -0.43994
+   ],
+   "head42": [
+    0.19643,
+    -0.01996,
+    0.00588,
+    0.9803
+   ]
   },
-  "headUp": [-0.06553, 0.11016, -0.00654, 0.99173],
+  "headUp": [
+   0.18363,
+   0.04736,
+   0.01912,
+   0.98167
+  ],
+  "headHover": [
+   0.18029,
+   0.06416,
+   0.02241,
+   0.98126
+  ],
   "typingAxes": {
-   "L_Elbow11": [0, -0.8694, -0.49412],
-   "R_Elbow45": [0, 0.85226, -0.52313]
+   "L_Elbow11": [
+    0,
+    -0.50967,
+    -0.86037
+   ],
+   "R_Elbow45": [
+    0,
+    0.50741,
+    -0.86171
+   ]
   },
+  "breathAxis": [
+   1,
+   0,
+   -0.0001
+  ],
   "laptop": {
-   "parent": "Spine_38",
-   "position": [-0.04122, -23.46171, 46.5673],
-   "quaternion": [-0.06444, -7e-05, -1e-05, 0.99792],
-   "scale": 43.987
+   "parent": "Hip81",
+   "position": [
+    0.09651,
+    -13.67806,
+    24.93319
+   ],
+   "quaternion": [
+    -0.20515,
+    -0.00025,
+    0.00406,
+    0.97872
+   ],
+   "scale": 41.399,
+   "baseThickness": 0.035
   },
-  "note": "headUp: the head lifted toward the reader (idle). typingAxes: elbow hinge axes in each elbow's parent space. laptop: transform of a 1-unit-wide laptop in Spine_38 space. rootShift: world offset that keeps the seated figure centred (astronaut.js applies half of it)."
+  "note": "Relaxed, hammock-like: torso reclined 20 deg, shoulders dropped and open, thighs 67/57 deg forward, knees bent 75 deg, feet loose and turned out. Laptop on the thighs tilted 20 deg toward the face; hands by IK with every fingertip 0.02 (about 1.5 cm) above the keyboard. Head 10 deg down, 5 deg tilt. headUp: 8 deg toward the reader (idle lift); headHover: 10 deg (hover). Solved on the rig at ASTRO_YAW -64.1 deg."
+ },
+ "boxes": {
+  "about": "Drawn body (no laptop) as fractions of the frame crop [left, top, right, bottom]: float = with the wave, bob and sway; seated = p 1 incl. hover look and lift. Used to show the astronaut only when it is fully on screen, and to place the caption.",
+  "float": [
+   0.1134,
+   0.1063,
+   0.7709,
+   0.9555
+  ],
+  "seated": [
+   0.1073,
+   0.1625,
+   0.7875,
+   0.8309
+  ]
  }
 }

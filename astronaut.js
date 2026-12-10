@@ -19,11 +19,18 @@ const DPR_MAX = 1.25;
 const FAR_MS = 30000;                     // dispose after this long away from the section
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
 
-// Scroll progress p: 0 when Experience's top reaches 60% of the viewport, 1 a further 70% of the viewport later.
-const P_START = 0.6, P_SPAN = 0.7, P_EASE = 0.12;
-const WAVE_FADE = 0.3;                    // hover wave: blend in from typing and back out, seconds
+// Nothing is shown until the whole drawn body (pose.boxes, helmet top to boots) is inside the viewport with EDGE px to spare.
+// Scroll progress p then restarts: 0 at the moment it became fully visible, 1 a further 70% of the viewport later.
+const EDGE = 16;
+const P_SPAN = 0.7, P_EASE = 0.12;
+// Timeline along p: the greeting wave alone to 0.25, the wave fading out and the arm coming down 0.25-0.45, the blend into
+// the relaxed seated pose 0.35-0.92, the laptop fading in 0.7-0.95.
+const P_WAVE = [0.25, 0.45], P_SEAT = [0.35, 0.92], P_LAP = [0.7, 0.95];
 const TYPE_DEG = 2;                       // forearm typing, once seated
-const HOVER_GAP = 6000;                   // at most one hover wave per 6 s
+const BREATH_DEG = 0.5, BREATH_S = 4;     // chest: 1 deg in all, over 4 s
+const LIFT_S = 1.5;                       // idle head lift (8 deg toward the reader, pose.seated.headUp), ease in-out
+const HOVER_EASE = 0.12;                  // hover: head lifts and turns toward the reader (headHover) and holds; typing pauses
+const CAP_GAP = 16;                       // caption: this far below the seated astronaut's lowest point
 const BOB_PX = 2.5, BOB_S = 4;            // 5 px up and down over 4 s
 const SWAY = [0.012, 6.3, 0.02, 7.7];     // tiny sway: z amplitude (rad), period (s); y amplitude, period
 
@@ -43,8 +50,9 @@ const DEV = /[?&]pose=1\b/.test(location.search); // dev only: loads the pose tu
 // Facing. In Celestial Journey's Act IV the astronaut sits off to the side of the camera's wide frame (cropped down to it
 // here), so its chest, which points along world +Z, is 29.1 deg away from the direction to the camera: it reads as turned
 // to screen right, backpack showing. ASTRO_YAW turns the whole root about world Y: -29.1 deg to face the camera, then
-// another -20 deg toward screen left (the text column). Measured with ?pose=1, which logs it again.
-const ASTRO_YAW = -49.1 * Math.PI / 180;
+// another -35 deg toward screen left (the text column), so it is seen more from the side and looks less posed at the camera.
+// Measured with ?pose=1, which logs it again.
+const ASTRO_YAW = -64.1 * Math.PI / 180;
 const HEAD_LOOK = 0.5; // float pose: turn the head this fraction of the way from where it points toward the camera
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -89,6 +97,9 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     s.rail.style.top = -Math.round(g.h * RAIL_LIFT) + 'px';
     s.link.style.setProperty('--astro-w', g.w + 'px');
     s.link.style.setProperty('--astro-h', g.h + 'px');
+    const sb = s.boxes.seated; // caption centred CAP_GAP px under the seated astronaut's lowest point
+    s.link.style.setProperty('--cap-x', Math.round((sb[0] + sb[2]) / 2 * g.w) + 'px');
+    s.link.style.setProperty('--cap-y', Math.round(sb[3] * g.h + CAP_GAP) + 'px');
     if (s.w !== g.w) {
       s.w = g.w;
       s.renderer.setPixelRatio(Math.min(DPR_MAX, window.devicePixelRatio || 1));
@@ -133,8 +144,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       draw(s, 0);
       await frame();
       if (st !== s) return;
-      s.link.classList.add('is-in');
-      watch(s);
+      watch(s); // the loop fades it in (is-in) once the whole body is on screen
+      s.scrollDirty = true; kick(s);
       if (DEV) {
         window.__astro = { s, THREE, draw: (t) => draw(s, t) };
         import('./astro-tuner.js').then((m) => m.default({ s, THREE, pose, setYaw: (r) => setYaw(s, r), setHeadLook: (f) => setHeadLook(s, f), kick: () => { s.dirty = true; kick(s); } }));
@@ -231,14 +242,15 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       head.add(glints);
     }
 
-    // Laptop: boxes on the chest bone, so it moves with the body. Screen hinged open 110 deg, its glowing face toward the
-    // astronaut and its back to the reader. Fades and scales in near the end of the scroll.
+    // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open 110 deg, its glowing
+    // face toward the astronaut and its back to the reader. Fades and scales in near the end of the scroll.
     const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.55, metalness: 0.3, transparent: true, opacity: 0 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0.35, transparent: true, opacity: 0 });
     const laptop = new THREE.Group(), hinge = new THREE.Group();
-    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, 0.035, 0.68), grey);
+    const TH = LP.baseThickness || 0.035;
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, TH, 0.68), grey);
     const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, 0.64, 0.025), [grey, grey, grey, grey, grey, glow]); // -z face glows
-    hinge.position.set(0, 0.0175, 0.34); hinge.rotation.x = 20 * Math.PI / 180; // 90 + 20 = 110 deg open, leaning away
+    hinge.position.set(0, TH / 2, 0.34); hinge.rotation.x = 20 * Math.PI / 180; // 90 + 20 = 110 deg open, leaning away
     lapScreen.position.y = 0.32; hinge.add(lapScreen); laptop.add(lapBase, hinge);
     laptop.position.fromArray(LP.position); laptop.quaternion.fromArray(LP.quaternion);
     laptop.visible = false;
@@ -277,12 +289,16 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     cap.innerHTML = 'Take the long way<span class="arr">↗</span>';
     link.append(canvas, cap); rail.appendChild(link);
 
-    const s = { bones, head, headE, headLook: new THREE.Quaternion(), headUp: new THREE.Quaternion().fromArray(SE.headUp), renderer, scene, camera,
+    const chest = bones.Spine_38 || null;
+    const s = { bones, head, headE, headLook: new THREE.Quaternion(), headUp: new THREE.Quaternion().fromArray(SE.headUp),
+      headHover: new THREE.Quaternion().fromArray(SE.headHover || SE.headUp), chest, chestRest: chest ? chest.quaternion.clone() : null,
+      breathAxis: new THREE.Vector3().fromArray(SE.breathAxis || [1, 0, 0]).normalize(), boxes: pose.boxes, renderer, scene, camera,
       astro, astroPos: astro.position.clone(), shift: new THREE.Vector3().fromArray(SE.rootShift).multiplyScalar(0.5), tilt, tumble, model,
       posed, byName, waveTracks, waveFps: wave.fps, waveDur: wave.duration_s, laptop, lapScale: LP.scale, lapMats: [grey, glow],
       sun, sunDir: tvOff.clone().normalize(), yaw: 0, worldPerFramePx, frameH: fr[3], bobAmp: 0,
       rail, link, canvas, gl, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, listeners: [],
-      p: 0, pt: 0, pOverride: null, scrollDirty: true, hover: -1, lastHover: -Infinity, lift: -1, nextLift: 9 + Math.random() * 3,
+      p: 0, pt: 0, pOverride: null, scrollDirty: true, shown: false, classIn: false, anchor: 0, above: false, restart: true, waveT0: 0,
+      hovering: false, hw: 0, lift: -1, nextLift: 9 + Math.random() * 3,
       tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, textures: [...textures], dirty: true, last: 0, loop: null };
     setYaw(s, ASTRO_YAW, M.quaternion);
     canvas.addEventListener('webglcontextlost', s.onLost = (e) => { e.preventDefault(); if (st === s) { st = null; destroy(s); } });
@@ -324,11 +340,22 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     s.dirty = true;
   }
 
-  // One layout read per frame at most, and only after a scroll or resize.
+  // One layout read per frame at most, and only after a scroll or resize. Shown only while the whole body is on screen
+  // (EDGE px margin). Appearing from below (scrolling down) restarts p at 0, so the greeting plays from the start; appearing
+  // from above (scrolling back up from further down the page) comes in at p = 1, so the way back up plays it in reverse.
+  // Scrolling back up until the boots leave the bottom edge hides it again, and the greeting replays next time.
   function readProgress(s) {
-    if (reduce) { s.pt = 1; return; }
-    const vh = window.innerHeight || 1;
-    s.pt = clamp01((vh * P_START - section.getBoundingClientRect().top) / (vh * P_SPAN));
+    const vh = window.innerHeight || 1, y = window.scrollY, r = s.canvas.getBoundingClientRect();
+    const b = s.boxes[s.shown && s.p >= 0.5 ? 'seated' : 'float'];
+    const top = r.top + b[1] * r.height, bottom = r.top + b[3] * r.height;
+    const above = top < EDGE, below = bottom > vh - EDGE;
+    if (!s.shown) {
+      if (above || below || r.width === 0) { s.above = above; return; }
+      s.shown = true; s.restart = true;
+      const p0 = reduce || s.above ? 1 : 0;
+      s.anchor = y - p0 * vh * P_SPAN; s.p = s.pt = p0;
+    } else if (below && y < s.anchor + 1) { s.shown = false; s.above = false; return; }
+    s.pt = reduce ? 1 : clamp01((y - s.anchor) / (vh * P_SPAN));
   }
 
   const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qk = [0, 0, 0, 1];
@@ -339,29 +366,28 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   function draw(s, t) {
     const p = s.pOverride != null ? s.pOverride : reduce ? 1 : s.p;
     const k = reduce ? 0 : smooth(0, 2.5, t);       // idle eases in from the exact pose
-    const e = smooth(0.15, 0.92, p);                // float -> seated, ease in-out
-    const settled = reduce ? 0 : smooth(0.9, 1, p); // seated idle: typing, head lifts
+    const e = smooth(P_SEAT[0], P_SEAT[1], p);      // float -> relaxed seated, ease in-out
+    const settled = reduce ? 0 : smooth(0.9, 1, p); // seated idle: typing, breathing, head lifts
     const drift = k * (1 - 0.85 * e);
 
-    // Hover wave (seated only): one cycle of the clip, blending in from the typing pose and back out over WAVE_FADE each.
+    // The greeting: Celestial Journey's wave clip from the moment it appeared, fading out (the arm coming down) over P_WAVE.
     const WD = s.waveDur;
-    let hoverW = 0, hoverT = 0;
-    if (s.hover >= 0) {
-      hoverT = t - s.hover;
-      if (hoverT > WD) s.hover = -1;
-      else hoverW = smooth(0, WAVE_FADE, hoverT) * (1 - smooth(WD - WAVE_FADE, WD, hoverT));
-    }
-    const scrollW = reduce ? 0 : 1 - smooth(0, 0.4, p);       // the greeting wave loops at p = 0, fading out by p = 0.4
-    const waveW = Math.max(scrollW, hoverW);
-    const waveT = hoverW > scrollW ? hoverT : t % WD;
+    const waveW = reduce ? 0 : 1 - smooth(P_WAVE[0], P_WAVE[1], p);
+    const waveT = ((t - s.waveT0) % WD + WD) % WD;
 
-    // Head lift toward the reader every 8-12 s, for 1.5 s, once seated.
+    // Hover, once seated: the head lifts and turns toward the reader and holds; typing pauses.
+    const hoverOn = s.hovering && p >= 0.98 && !reduce ? 1 : 0;
+    s.hw += (hoverOn - s.hw) * HOVER_EASE; if (Math.abs(hoverOn - s.hw) < 0.002) s.hw = hoverOn;
+    s.hwBusy = s.hw !== hoverOn;
+    const hw = s.hw * settled, typing = settled * (1 - s.hw);
+
+    // Head lift toward the reader every 8-12 s, ease in-out over LIFT_S, once seated (not while hovering).
     let liftW = 0;
-    if (settled > 0) {
+    if (settled > 0 && !s.hovering) {
       if (s.lift < 0 && t >= s.nextLift) s.lift = t;
       if (s.lift >= 0) {
         const lt = t - s.lift;
-        if (lt > 1.5) { s.lift = -1; s.nextLift = t + 8 + Math.random() * 4; } else liftW = smooth(0, 0.45, lt) * (1 - smooth(1.05, 1.5, lt));
+        if (lt > LIFT_S) { s.lift = -1; s.nextLift = t + 8 + Math.random() * 4; } else liftW = 0.5 - 0.5 * Math.cos(TAU * lt / LIFT_S);
       }
     } else { s.lift = -1; if (s.nextLift < t + 3) s.nextLift = t + 3 + Math.random() * 4; }
 
@@ -374,8 +400,14 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       } else q.copy(b.q);
       if (b === s.headE) q.premultiply(s.headLook);
       if (b.seat && e > 0) q.slerp(b.seat, e);
-      if (b.typeAxis && settled > 0) q.premultiply(_q.setFromAxisAngle(b.typeAxis, TYPE_DEG * D2R * settled * Math.sin(t * (b.name[0] === 'L' ? 10.7 : 13.1) + (b.name[0] === 'L' ? 0 : 1.9))));
+      if (b.typeAxis && typing > 0) q.premultiply(_q.setFromAxisAngle(b.typeAxis, TYPE_DEG * D2R * typing * Math.sin(t * (b.name[0] === 'L' ? 10.7 : 13.1) + (b.name[0] === 'L' ? 0 : 1.9))));
       if (b === s.headE && liftW > 0) q.slerp(s.headUp, liftW * settled);
+      if (b === s.headE && hw > 0) q.slerp(s.headHover, hw);
+    }
+    // Breathing: the chest rocks 1 deg over 4 s, once seated.
+    if (s.chest) {
+      s.chest.quaternion.copy(s.chestRest);
+      if (settled > 0 && k > 0) s.chest.quaternion.premultiply(_q.setFromAxisAngle(s.breathAxis, BREATH_DEG * D2R * settled * k * Math.sin(TAU * t / BREATH_S)));
     }
     // Wave on top, slerped from the pose by weight (at weight 0 the arm is exactly the pose, and the rest of the chain at rest).
     const fi = waveT * s.waveFps, i0 = Math.floor(fi), fr = fi - i0;
@@ -393,7 +425,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
 
     // Laptop
-    const lw = reduce ? 1 : smooth(0.7, 0.95, p);
+    const lw = reduce ? 1 : smooth(P_LAP[0], P_LAP[1], p);
     s.laptop.visible = lw > 0.001;
     if (s.laptop.visible) {
       s.laptop.scale.setScalar(s.lapScale * (0.6 + 0.4 * lw));
@@ -434,16 +466,22 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.raf = 0;
       if (st !== s || !s.visible || document.hidden) return;
       if (s.scrollDirty) { s.scrollDirty = false; readProgress(s); }
-      if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } return; }
+      // Hidden (not fully on screen): nothing runs; the last frame stays on the canvas while it fades out.
+      if (!s.shown && s.pOverride == null) { showClass(s, false); return; } // (the dev tuner's scrub still draws)
+      const t = (now - s.t0) / 1000;
+      if (s.restart) { s.restart = false; s.waveT0 = t; s.dirty = true; }
+      if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } showClass(s, true); return; }
       const moving = Math.abs(s.pt - s.p) > 0.0005;
       s.p = moving ? s.p + (s.pt - s.p) * P_EASE : s.pt;
-      const t = (now - s.t0) / 1000;
-      const busy = moving || s.dirty || s.pMoved || s.waving || s.hover >= 0 || s.lift >= 0 || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
+      const busy = moving || s.dirty || s.pMoved || s.waving || s.lift >= 0 || s.hwBusy || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
       if (busy || now - s.last >= 30) { s.last = now; s.dirty = false; draw(s, t); }
+      showClass(s, true); // after the first frame at the new p is on the canvas
       s.raf = requestAnimationFrame(s.loop);
     };
     s.raf = requestAnimationFrame(s.loop);
   }
+
+  function showClass(s, on) { if (s.classIn !== on) { s.classIn = on; s.link.classList.toggle('is-in', on); } }
 
   function watch(s) {
     // Render only while the canvas is on screen.
@@ -455,12 +493,9 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); s.listeners.push([el, ev, fn, o]); };
     on(window, 'scroll', () => { s.scrollDirty = true; kick(s); }, { passive: true });
     on(window, 'resize', () => { s.scrollDirty = true; kick(s); }, { passive: true });
-    // Hover, once seated: the near hand leaves the laptop to wave twice, at most every 6 s.
-    on(s.link, 'pointerenter', () => {
-      const now = performance.now();
-      if (reduce || s.p < 0.98 || s.hover >= 0 || now - s.lastHover < HOVER_GAP) return;
-      s.lastHover = now; s.hover = (now - s.t0) / 1000; kick(s);
-    });
+    // Hover, once seated: no wave; the head lifts and turns toward the reader and holds while the pointer is over it.
+    on(s.link, 'pointerenter', () => { s.hovering = true; kick(s); });
+    on(s.link, 'pointerleave', () => { s.hovering = false; kick(s); });
     if (!reduce) on(window, 'pointermove', (e) => { s.px = e.clientX; s.py = e.clientY; s.pMoved = true; }, { passive: true });
     on(document, 'visibilitychange', () => {
       if (document.hidden) { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; } else kick(s);

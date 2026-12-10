@@ -163,12 +163,13 @@ main { position: relative; z-index: 2; max-width: 1200px; margin: 0 auto; paddin
 .astro-rail { position: absolute; top: 0; bottom: 0; pointer-events: none; }
 .astro-rail[hidden] { display: none; }
 .astro { --astro-w: 340px; --astro-h: 460px; position: sticky; top: max(96px, calc(50vh - (var(--astro-h) + 45px) / 2)); display: block; pointer-events: auto;
-  border-radius: 8px; opacity: 0; transition: opacity 900ms ease; }
+  border-radius: 8px; opacity: 0; transition: opacity 400ms ease; }
 .astro.is-in { opacity: 1; }
 .astro:hover { text-decoration: none; }
 .astro:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
 .astro canvas { display: block; width: var(--astro-w); height: var(--astro-h); }
-.astro-cap { display: block; text-align: center; opacity: 0; transition: opacity 200ms ease; }
+.astro-cap { position: absolute; left: var(--cap-x, 50%); top: var(--cap-y, 100%); transform: translateX(-50%); white-space: nowrap;
+  opacity: 0; transition: opacity 200ms ease; }
 .astro:hover .astro-cap, .astro:focus-visible .astro-cap { opacity: 1; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .astro:hover .astro-cap .arr, .astro:focus-visible .astro-cap .arr { transform: translate(3px, -3px); }
 @media (prefers-reduced-motion: reduce) { .astro, .astro-cap { transition: none; } }
