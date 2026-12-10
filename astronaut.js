@@ -13,7 +13,8 @@ const WAVE = 'assets/models/astronaut-wave.json'; // Celestial Journey's own wav
 const JOURNEY = 'https://nc-celestial-journey.vercel.app';
 const W_MAX = 340, ASPECT = 340 / 460;   // canvas size and shape
 const MIN_ROOM = 320;                     // below this much free space to the right of the text, it is not shown
-const RAIL_LIFT = 0.55;                   // the rail starts this many canvas heights above the timeline
+const RAIL_LIFT = 0.32;                   // the rail starts this many canvas heights above the timeline: the helmet's top
+                                          // then lines up with the top of the "Experience" heading at p = 0
 const DPR_MAX = 1.25;
 const FAR_MS = 30000;                     // dispose after this long away from the section
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
