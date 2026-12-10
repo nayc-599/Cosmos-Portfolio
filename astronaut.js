@@ -35,6 +35,9 @@ const T_DRIFT = [3.0, 4.2], T_REACH = [3.6, 4.2], T_REACH_L = [3.9, 4.3], T_CATC
 const T_LIDGRIP = [4.75, 5.05], T_OPEN = [5.0, 5.65], T_SETTLE = [5.6, 6.0], T_TYPE = [6.0, 6.6], T_SETTLED = [5.7, 6.2];
 const T_END = 6.6;                        // everything after this is the idle loop
 const HAND_WARN_CM = 3;                   // ?pose=1: warn when a hand is further than this from its keyboard target
+// ?pose=1: arm against torso. The torso is a capsule from the pelvis (Hip81) to the chest bone (Spine_38), radius TORSO_R (the
+// suit's front and sides, measured from the mesh; the backpack left out); the sleeve radius is taken off each arm sample.
+const TORSO_R = 0.27, SLEEVE_R = [0.1, 0.09], ARM_WARN_CM = 2; // sleeve: upper arm, forearm (world units; 1 cm is about 1/75)
 const LID_DEG = 105, DRIFT_TURN = 30;     // lid fully open; the laptop's turn over the drift (deg)
 const GRIP_CLEAR = 0.006;                 // fingertips this far outside the laptop's sides while holding it (world units)
 const TYPE_DEG = 2;                       // forearm typing fallback (pose.seated.typing gives the measured range)
@@ -178,6 +181,10 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.scrollDirty = true; kick(s);
       if (DEV) {
         window.__astro = { s, THREE, draw: (t) => draw(s, t) };
+        const glove = s.hands.reduce((m, h) => m + tip(h.tips[2][0], h.tips[2][1], _v).distanceTo(_v2.setFromMatrixPosition(h.wr.matrixWorld)), 0) / 2;
+        const lw = s.hip.getWorldScale(_v).x * s.lap.sc; // the base is 1 laptop unit wide
+        console.log('[astro] laptop base width ' + lw.toFixed(4) + ' (' + (lw * 75).toFixed(1) + ' cm) vs glove, wrist to middle fingertip, ' +
+          glove.toFixed(4) + ' (' + (glove * 75).toFixed(1) + ' cm): ' + (lw / glove).toFixed(2) + ' x');
         import('./astro-tuner.js').then((m) => m.default({ s, THREE, pose, T_END, setYaw: (r) => setYaw(s, r), setHeadLook: (f) => setHeadLook(s, f), kick: () => { s.dirty = true; kick(s); } }));
       }
     } catch (e) {
@@ -277,21 +284,23 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     // face toward the astronaut and its back to the reader. Drifts in during the sequence (see T_DRIFT).
     // It starts in the scene (drifting in, closed) and joins the hip bone when caught. Laptop units: 1 = its width.
     // Light silver so it reads against the suit and the dark page; a lighter edge along the lid's top and the hinge.
-    const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x9a9da6, roughness: 0.5, metalness: 0.2 });
+    // (a faint self-light keeps the lid's back, which faces away from the light and toward the reader, silver rather than black)
+    const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x9a9da6, roughness: 0.5, metalness: 0.2, emissive: 0x9a9da6, emissiveIntensity: 0.16 });
     const edge = new THREE.MeshStandardMaterial({ color: 0xd8dbe2, roughness: 0.35, metalness: 0.2 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0 });
     const laptop = new THREE.Group(), hinge = new THREE.Group();
-    const TH = LP.baseThickness || 0.035, LT = 0.025;
-    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, TH, 0.68), grey);
-    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, 0.64, LT), [grey, grey, grey, grey, grey, glow]); // -z face glows
-    hinge.position.set(0, TH / 2 + LT / 2, 0.34); hinge.rotation.x = (LID_DEG - 90) * Math.PI / 180; // closed at -90
-    lapScreen.position.y = 0.32; hinge.add(lapScreen); laptop.add(lapBase, hinge);
-    const lidEdge = new THREE.Mesh(new THREE.BoxGeometry(1.004, 0.014, LT + 0.004), edge); lidEdge.position.y = 0.32 - 0.006; lapScreen.add(lidEdge);
-    const hingeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.02), edge); hingeEdge.position.set(0, TH / 2 + 0.002, 0.335); laptop.add(hingeEdge);
+    // proportions (laptop units, 1 = its width, which pose.seated.laptop.scale sets to 2.6 glove lengths): depth, thickness, lid height
+    const TH = LP.baseThickness || 0.035, LT = 0.025, DEP = LP.depth || 0.68, LH = LP.lidHeight || 0.64;
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, TH, DEP), grey);
+    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, LH, LT), [grey, grey, grey, grey, grey, glow]); // -z face glows
+    hinge.position.set(0, TH / 2 + LT / 2, DEP / 2); hinge.rotation.x = (LID_DEG - 90) * Math.PI / 180; // closed at -90
+    lapScreen.position.y = LH / 2; hinge.add(lapScreen); laptop.add(lapBase, hinge);
+    const lidEdge = new THREE.Mesh(new THREE.BoxGeometry(1.004, 0.014, LT + 0.004), edge); lidEdge.position.y = LH / 2 - 0.006; lapScreen.add(lidEdge);
+    const hingeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.02), edge); hingeEdge.position.set(0, TH / 2 + 0.002, DEP / 2 - 0.005); laptop.add(hingeEdge);
     laptop.visible = false;
     scene.add(laptop);
     const lapQ = new THREE.Quaternion().fromArray(LP.quaternion), lapPos = new THREE.Vector3().fromArray(LP.position);
-    const lap = { TH, LT, sc: LP.scale, lapPos, lapQ, // on the lap (hip space), and where it is caught: higher and a little further out
+    const lap = { TH, LT, HD: DEP / 2, LH, sc: LP.scale, lapPos, lapQ, // on the lap (hip space), and where it is caught: higher and a little further out
       catchPos: lapPos.clone().add(new THREE.Vector3(0, 0.42, 0.12).applyQuaternion(lapQ).multiplyScalar(LP.scale)), catchQ: lapQ.clone() };
     const hand = (side, sd, x) => ({ side, sd, arm: bones[x[0]], el: bones[x[1]], wr: bones[x[2]], mid: bones[x[3]], idx: bones[x[4]], pin: bones[x[5]],
       tips: ['thumb', 'index', 'middle', 'ring', 'pinky'].map((f, i) => { const n = (side === 'L' ? 113 : 147) + 3 * i;
@@ -493,7 +502,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
     laptopAndHands(s, q, t);
     s.renderer.render(s.scene, s.camera);
-    if (DEV && s.laptop.visible) { checkTips(s, q); if (q >= T_SETTLE[1]) checkHands(s, q); }
+    if (DEV && s.laptop.visible) { checkTips(s, q); if (q >= T_SETTLE[1]) { checkHands(s, q); checkArms(s, q); } }
   }
 
   // Laptop and hands, after the body is posed and the root placed. A function of sequence time q (the drift's bob also of
@@ -563,7 +572,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     _U.setFromMatrixPosition(s.neck.matrixWorld).sub(_v.setFromMatrixPosition(s.hip.matrixWorld)).normalize();
     _F.setFromMatrixPosition(s.chest.matrixWorld).sub(_v.setFromMatrixPosition(s.pack.matrixWorld)); _F.addScaledVector(_U, -_F.dot(_U)).normalize();
     _S.crossVectors(_U, _F);
-    _pole.copy(_F).multiplyScalar(-0.3).addScaledVector(_U, -1).addScaledVector(_S, 1.3 * sd);
+    _pole.copy(_F).multiplyScalar(-0.3).addScaledVector(_U, -0.7).addScaledVector(_S, 1.8 * sd);
     const reach = h.reach || (h.reach = handLen(h));
     _T.copy(_A).addScaledVector(_D, -reach).addScaledVector(_O, 0.03);
     for (let it = 0; it < 2; it++) {
@@ -636,13 +645,13 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       const [b2, b3] = h.tips[i];
       tip(b2, b3, _v); _v2.copy(_v).applyMatrix4(_mi);
       // over the keyboard: at or below the keys and inside the base (a hand under the laptop is not touching the keys)
-      if (Math.abs(_v2.x) <= 0.5 && Math.abs(_v2.z) <= 0.34 && _v2.y > -L.TH / 2) {
+      if (Math.abs(_v2.x) <= 0.5 && Math.abs(_v2.z) <= L.HD && _v2.y > -L.TH / 2) {
         const d = (_v2.y - L.TH / 2) * sc;
         if (d < s.tipMin) s.tipMin = d;
         if (d < 0) { s.tipWarn++; console.warn('[astro] fingertip below the keyboard: ' + h.side + i + ' ' + (d * 75).toFixed(2) + ' cm at ' + p.toFixed(3) + ' s'); }
       }
       _v2.copy(_v).applyMatrix4(_m);
-      if (Math.abs(_v2.x) <= 0.5 && Math.abs(_v2.y) <= 0.32) {
+      if (Math.abs(_v2.x) <= 0.5 && Math.abs(_v2.y) <= L.LH / 2) {
         const d = (Math.abs(_v2.z) - L.LT / 2) * sc;
         if (d < s.lidTipMin) s.lidTipMin = d;
         if (d < 0) { s.tipWarn++; console.warn('[astro] fingertip inside the lid: ' + h.side + i + ' ' + (d * 75).toFixed(2) + ' cm at ' + p.toFixed(3) + ' s' + ', lid ' + (s.hinge.rotation.x / D2R + 90).toFixed(0) + ' deg'); }
@@ -664,6 +673,33 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
     const now = performance.now();
     if (now - s.handLog > 2000) { s.handLog = now; console.log('[astro] hands to keyboard targets: ' + out.join(', ')); }
+  }
+
+  // Dev (?pose=1), once settled: six points along each upper arm (from halfway down, below the shoulder joint, where sleeve
+  // and suit are one surface, to the elbow) and six along each forearm (elbow to wrist), against the torso capsule (TORSO_R,
+  // SLEEVE_R); a warning when a sleeve comes within ARM_WARN_CM of the torso. Closest per arm logged every 2 s.
+  const _h0 = new THREE.Vector3(), _c0 = new THREE.Vector3(), _ab = new THREE.Vector3(), _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pp = new THREE.Vector3();
+  function torsoDist(p) {
+    _ab.copy(_c0).sub(_h0); const u = clamp01(_v3.copy(p).sub(_h0).dot(_ab) / _ab.lengthSq());
+    return p.distanceTo(_v3.copy(_h0).addScaledVector(_ab, u)) - TORSO_R;
+  }
+  function checkArms(s, q) {
+    _h0.setFromMatrixPosition(s.hip.matrixWorld); _c0.setFromMatrixPosition(s.chest.matrixWorld);
+    const out = [];
+    for (const h of s.hands) {
+      let m = Infinity;
+      for (const [seg, a, b, t0] of [[0, h.arm, h.el, 0.5], [1, h.el, h.wr, 0]]) {
+        _pa.setFromMatrixPosition(a.matrixWorld); _pb.setFromMatrixPosition(b.matrixWorld);
+        for (let j = 0; j < 6; j++) {
+          const cm = (torsoDist(_pp.lerpVectors(_pa, _pb, t0 + j * (1 - t0) / 5)) - SLEEVE_R[seg]) * 75;
+          m = Math.min(m, cm);
+          if (cm < ARM_WARN_CM) { s.armWarn = (s.armWarn || 0) + 1; console.warn('[astro] arm too close to the torso: ' + h.side + (seg ? ' forearm ' : ' upper arm ') + j + ' ' + cm.toFixed(2) + ' cm at ' + q.toFixed(2) + ' s'); }
+        }
+      }
+      s.armMin = s.armMin || {}; s.armMin[h.side] = Math.min(s.armMin[h.side] ?? Infinity, m); out.push(h.side + ' ' + m.toFixed(2) + ' cm');
+    }
+    const now = performance.now();
+    if (now - (s.armLog || 0) > 2000) { s.armLog = now; console.log('[astro] arms, closest to the torso: ' + out.join(', ')); }
   }
 
   const idle = () => new Promise((r) => (window.requestIdleCallback ? window.requestIdleCallback(r, { timeout: 500 }) : setTimeout(r, 16)));
