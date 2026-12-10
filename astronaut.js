@@ -1,6 +1,7 @@
-/* The floating astronaut beside Experience: the Act IV pose from Celestial Journey.
+/* The floating astronaut beside Experience. It starts in Celestial Journey's Act IV float pose, turned to the reader and
+   waving, and as Experience scrolls by it settles into a seated pose working on a laptop. Scrolling back reverses it.
    Loaded on demand by main.js, on wide screens only. three.js comes from vendor/ through the import map in index.html.
-   Pose, idle motion, camera and wave all come from assets/models/astronaut-pose.json (see the notes in that file's "about"). */
+   Poses, camera and crop come from assets/models/astronaut-pose.json. With ?pose=1, astro-tuner.js adds a pose panel. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -10,10 +11,18 @@ const POSE = 'assets/models/astronaut-pose.json';
 const JOURNEY = 'https://nc-celestial-journey.vercel.app';
 const W_MAX = 340, ASPECT = 340 / 460;   // canvas size and shape
 const MIN_ROOM = 320;                     // below this much free space to the right of the text, it is not shown
+const RAIL_LIFT = 0.55;                   // the rail starts this many canvas heights above the timeline
 const DPR_MAX = 1.25;
 const FAR_MS = 30000;                     // dispose after this long away from the section
-const HOVER_GAP = 6000;                   // at most one hover wave per 6 s
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
+
+// Scroll progress p: 0 when Experience's top reaches 60% of the viewport, 1 a further 70% of the viewport later.
+const P_START = 0.6, P_SPAN = 0.7, P_EASE = 0.12;
+const WAVE_DEG = 25, WAVE_HZ = 2;         // forearm swing of the wave
+const TYPE_DEG = 2;                       // forearm typing, once seated
+const HOVER_GAP = 6000;                   // at most one hover wave per 6 s
+const BOB_PX = 2.5, BOB_S = 4;            // 5 px up and down over 4 s
+const SWAY = [0.012, 6.3, 0.02, 7.7];     // tiny sway: z amplitude (rad), period (s); y amplitude, period
 
 // The lights that reach the astronaut in Celestial Journey's Act IV, read live from the site (three r128, legacy light units).
 // Its orange sun and hemisphere light are hidden in that act, so they are left out. Legacy lighting is pi times brighter than
@@ -23,20 +32,21 @@ const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1
 const LIGHTS = {
   ambient: [0x2a2740, 0.96],
   key: [0xdfe6ff, 0.55, [-6, 8, 10]],                   // direction the light comes from
-  origin: [0xffb347, 1.375 * 0.0114, [-122, -6.5, 55]], // far point light at the origin: its legacy falloff there, as a direction
   travel: [0x9fb4ff, 1.588, [2, 3, 4], 40]              // point light that follows the astronaut
 };
 
-const DEV = /[?&]pose=1\b/.test(location.search); // dev only: exposes the scene for the pose tuner and measurements
+const DEV = /[?&]pose=1\b/.test(location.search); // dev only: loads the pose tuner and exposes the scene
 
 // Facing. In Celestial Journey's Act IV the astronaut sits off to the side of the camera's wide frame (cropped down to it
 // here), so its chest, which points along world +Z, is 29.1 deg away from the direction to the camera: it reads as turned
 // to screen right, backpack showing. ASTRO_YAW turns the whole root about world Y: -29.1 deg to face the camera, then
 // another -20 deg toward screen left (the text column). Measured with ?pose=1, which logs it again.
 const ASTRO_YAW = -49.1 * Math.PI / 180;
-const HEAD_LOOK = 0.5; // turn the head this fraction of the way from where it points toward the camera
+const HEAD_LOOK = 0.5; // float pose: turn the head this fraction of the way from where it points toward the camera
 
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 export function mountAstronaut({ section, timeline, room, reduce }) {
   let near = false, fits = false, st = null, building = 0, farTimer = 0;
@@ -71,13 +81,17 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const s = st;
     s.rail.style.left = g.left + 'px';
     s.rail.style.width = g.w + 'px';
+    // Start beside the "Experience" heading (its right side is empty) rather than at the first role, so the astronaut is
+    // fully on screen while it waves at p = 0.
+    s.rail.style.top = -Math.round(g.h * RAIL_LIFT) + 'px';
     s.link.style.setProperty('--astro-w', g.w + 'px');
     s.link.style.setProperty('--astro-h', g.h + 'px');
     if (s.w !== g.w) {
       s.w = g.w;
       s.renderer.setPixelRatio(Math.min(DPR_MAX, window.devicePixelRatio || 1));
       s.renderer.setSize(g.w, g.h, false);
-      s.dirty = true;
+      s.bobAmp = BOB_PX * s.worldPerFramePx * s.frameH / g.h; // px on screen to world units at the astronaut
+      s.dirty = true; s.scrollDirty = true;
       kick(s);
     }
   }
@@ -107,17 +121,23 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       place(g);
       // Get everything onto the GPU before the first frame, in small idle-time pieces: textures one at a time, then the
       // shaders compiled in parallel (KHR_parallel_shader_compile). A first render() with nothing compiled stalls for 0.5 s.
+      // The laptop is briefly made visible so its shaders are compiled too.
       for (const tex of s.textures) { await idle(); if (st !== s) return; s.renderer.initTexture(tex); }
       await idle();
+      s.laptop.visible = true;
       await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
       if (st !== s) return;
       s.rail.hidden = false;      // still at opacity 0: the first frame is drawn before it fades in
+      readProgress(s); s.p = s.pt;
       draw(s, 0);
       await frame();
       if (st !== s) return;
       s.link.classList.add('is-in');
       watch(s);
-      if (DEV) window.__astro = { s, THREE, draw: (t) => draw(s, t) };
+      if (DEV) {
+        window.__astro = { s, THREE, draw: (t) => draw(s, t) };
+        import('./astro-tuner.js').then((m) => m.default({ s, THREE, pose, setYaw: (r) => setYaw(s, r), setHeadLook: (f) => setHeadLook(s, f), kick: () => { s.dirty = true; kick(s); } }));
+      }
     } catch (e) {
       // WebGL or the model failed: show nothing, log nothing.
       if (s) { if (st === s) st = null; destroy(s); } else loseContext(gl);
@@ -139,7 +159,6 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const M = pose.model, N = M.normalisation;
     const astro = new THREE.Group();
     astro.position.fromArray(M.position); astro.scale.fromArray(M.scale);
-    astro.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ASTRO_YAW).multiply(new THREE.Quaternion().fromArray(M.quaternion));
     const tilt = new THREE.Group(), tumble = new THREE.Group(), holder = new THREE.Group();
     holder.rotation.y = N.frontYaw;
     const model = gltf.scene;
@@ -168,33 +187,27 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const k in m) if (m[k] && m[k].isTexture) textures.add(m[k]);
     });
 
-    // The 18 posed bones: posed = rest x offset (Euler XYZ), relative to rest. The JSON's quaternion is that product, no drift.
-    const posed = [];
-    for (const [name, b] of Object.entries(pose.bones)) {
+    // Posed bones. Float: rest x offset (Euler XYZ), plus a slow drift. Seated, wave and typing data hang off the same entries.
+    const FL = pose.float, SE = pose.seated, WV = pose.wave;
+    const posed = [], byName = {};
+    for (const [name, b] of Object.entries(FL.bones)) {
       const bone = bones[name];
       if (!bone) continue;
-      const d = pose.idle.perBoneDrift.bones[name];
-      posed.push({ bone, rest: new THREE.Quaternion().fromArray(b.restQuaternion), off: b.offsetEulerXYZ.slice(),
-        q: new THREE.Quaternion().fromArray(b.quaternion), amp: d ? d.amplitude : 0, f: d ? d.frequency_rad_s : 0, ph: d ? d.phase_rad : 0 });
-      bone.quaternion.fromArray(b.quaternion);
+      const d = FL.drift.bones[name];
+      const e = { name, bone, rest: new THREE.Quaternion().fromArray(b.restQuaternion), off: b.offsetEulerXYZ.slice(),
+        q: new THREE.Quaternion().fromArray(b.quaternion), amp: d ? d.amplitude : 0, f: d ? d.frequency_rad_s : 0, ph: d ? d.phase_rad : 0,
+        seat: SE.bones[name] ? new THREE.Quaternion().fromArray(SE.bones[name]) : null,
+        wave: WV.bones[name] ? new THREE.Quaternion().fromArray(WV.bones[name]) : null,
+        typeAxis: SE.typingAxes[name] ? new THREE.Vector3().fromArray(SE.typingAxes[name]).normalize() : null,
+        swing: name === 'L_Elbow11' };
+      posed.push(e); byName[name] = e;
+      bone.quaternion.copy(e.q);
     }
-    const posedByBone = new Map(posed.map((p) => [p.bone, p]));
-
-    // Wave: the GLB's own "wave" clip (absolute local rotations), applied to the right arm only and blended in and out over
-    // the posed arm, so the floating pose stays and the arm returns exactly to its posed rotation.
-    const W = pose.wave, waveBones = [];
-    const shoulder = bones.R_Clevicle43;
-    if (W && W.quaternionTracks && shoulder) {
-      shoulder.traverse((o) => {
-        const tr = W.quaternionTracks[o.name];
-        if (!o.isBone || !tr) return;
-        waveBones.push({ bone: o, tr, rest: o.quaternion.clone(), p: posedByBone.get(o) || null });
-      });
-    }
+    const head = bones.head42;
+    const headE = byName.head42 || null;
 
     // Visor glint: the key light's highlight on the visor, which the single light no longer makes. One additive point in head
     // space (one tiny draw call, no lighting), placed by raycasting the original highlight pixel onto the visor.
-    const head = bones.head42;
     if (head) {
       const dot = document.createElement('canvas'); dot.width = dot.height = 32;
       const dc = dot.getContext('2d'), gr = dc.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -211,6 +224,19 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       head.add(glints);
     }
 
+    // Laptop: boxes on the chest bone, so it moves with the body. Screen hinged open 110 deg, its glowing face toward the
+    // astronaut and its back to the reader. Fades and scales in near the end of the scroll.
+    const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.55, metalness: 0.3, transparent: true, opacity: 0 });
+    const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0.35, transparent: true, opacity: 0 });
+    const laptop = new THREE.Group(), hinge = new THREE.Group();
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(1, 0.035, 0.68), grey);
+    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(1, 0.64, 0.025), [grey, grey, grey, grey, grey, glow]); // -z face glows
+    hinge.position.set(0, 0.0175, 0.34); hinge.rotation.x = 20 * Math.PI / 180; // 90 + 20 = 110 deg open, leaning away
+    lapScreen.position.y = 0.32; hinge.add(lapScreen); laptop.add(lapBase, hinge);
+    laptop.position.fromArray(LP.position); laptop.quaternion.fromArray(LP.quaternion);
+    laptop.visible = false;
+    if (bones[LP.parent]) bones[LP.parent].add(laptop);
+
     // Lights: ambient + one directional (see LIGHTS).
     const L = LIGHTS, PI = Math.PI;
     scene.add(new THREE.AmbientLight(L.ambient[0], L.ambient[1] * PI));
@@ -220,53 +246,18 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const dir = new THREE.Vector3().fromArray(L.key[2]).normalize().multiplyScalar(iKey).addScaledVector(tvOff.clone().normalize(), iTv); // for strength
     const col = new THREE.Color(L.key[0]).multiplyScalar(iKey).add(new THREE.Color(tv[0]).multiplyScalar(iTv)).multiplyScalar(1 / (iKey + iTv));
     const sun = new THREE.DirectionalLight(col, dir.length() * PI);
-    // Aimed like the travel light, so its visor highlight lands where that light's did (the key light's is the glint above),
-    // and turned with the body by ASTRO_YAW about the vertical, same height and strength, so the front is lit as before.
-    sun.position.copy(astro.position).add(tvOff.clone().normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), ASTRO_YAW).multiplyScalar(10));
     sun.target = astro;
     scene.add(sun);
 
-    // Camera: Celestial Journey's Act IV camera exactly, with the frame cropped (setViewOffset) to the astronaut.
+    // Camera: Celestial Journey's Act IV camera exactly, with the frame cropped (setViewOffset) to the astronaut. The crop
+    // (pose.frame) covers the float pose with the wave, and the seated pose with the laptop.
     const C = pose.camera;
     const camera = new THREE.PerspectiveCamera(C.fov_deg, FULL_W / FULL_H, C.near, C.far);
     camera.position.fromArray(C.positionWorld); camera.up.fromArray(C.up); camera.lookAt(new THREE.Vector3().fromArray(C.targetWorld));
-    scene.updateMatrixWorld(true);
     camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
-
-    // Head: in the float pose, turn the visor part of the way toward the camera. Worked out once as a world rotation, then
-    // turned into a local one (neck space) that draw() puts on top of the posed head every frame.
-    const headLook = new THREE.Quaternion();
-    if (head && head.parent) {
-      const hq = head.getWorldQuaternion(new THREE.Quaternion()), hp = head.getWorldPosition(new THREE.Vector3());
-      const hf = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);           // head-local +Z points out of the visor
-      const toCam = camera.position.clone().sub(hp).normalize();
-      const full = new THREE.Quaternion().setFromUnitVectors(hf, toCam);
-      const Q = new THREE.Quaternion().slerp(full, HEAD_LOOK);
-      const pq = head.parent.getWorldQuaternion(new THREE.Quaternion());
-      headLook.copy(pq).invert().multiply(Q).multiply(pq);
-      if (DEV) {
-        const B = bones, flat = (v) => v.setY(0).normalize(), wp = (o) => o.getWorldPosition(new THREE.Vector3());
-        const chest = wp(B.Spine_38), fwd = flat(chest.clone().sub(wp(B.bagPack76))), tc = flat(camera.position.clone().sub(chest));
-        console.log('[astro] facing (with ASTRO_YAW ' + (ASTRO_YAW * 180 / Math.PI).toFixed(1) + ' deg): body', fwd.toArray().map((x) => x.toFixed(3)).join(','),
-          ' to camera', tc.toArray().map((x) => x.toFixed(3)).join(','), ' angle', (Math.atan2(fwd.clone().cross(tc).y, fwd.dot(tc)) * 180 / Math.PI).toFixed(1) + ' deg',
-          ' head to camera before look', (hf.angleTo(toCam) * 180 / Math.PI).toFixed(1) + ' deg');
-      }
-    }
-    const v = new THREE.Vector3();
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    model.traverse((o) => {
-      if (!o.isSkinnedMesh) return;
-      o.skeleton.update();
-      const n = o.geometry.attributes.position.count;
-      for (let i = 0; i < n; i += 3) {
-        o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld).project(camera);
-        const x = (v.x + 1) / 2 * FULL_W, y = (1 - v.y) / 2 * FULL_H;
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      }
-    });
-    // Room around the posed figure for the tumble, the cursor tilt and the raised arm of the wave.
-    const ch = Math.max((y1 - y0) * 1.38, (x1 - x0) * 1.38 / ASPECT), cw = ch * ASPECT;
-    camera.setViewOffset(FULL_W, FULL_H, (x0 + x1) / 2 - cw / 2, (y0 + y1) / 2 - ch * 0.47, cw, ch);
+    const fr = pose.frame;
+    camera.setViewOffset(FULL_W, FULL_H, fr[0], fr[1], fr[2], fr[3]);
+    const worldPerFramePx = 2 * camera.position.distanceTo(astro.position) * Math.tan(C.fov_deg * PI / 360) / FULL_H;
 
     const rail = document.createElement('div');
     rail.className = 'astro-rail';
@@ -276,47 +267,128 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     link.setAttribute('aria-label', 'Open Celestial Journey, the 3D version of this portfolio');
     const cap = document.createElement('span');
     cap.className = 'link astro-cap'; cap.setAttribute('aria-hidden', 'true');
-    cap.innerHTML = 'Take the long way<span class="arr">\u2197</span>';
+    cap.innerHTML = 'Take the long way<span class="arr">↗</span>';
     link.append(canvas, cap); rail.appendChild(link);
 
-    const s = { bones, head, headLook, renderer, scene, camera, astro, astroY: M.position[1], tilt, tumble, model, posed, waveBones, rail, link, canvas, gl,
-      idle: pose.idle, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, wave: -1, lastWave: -Infinity, waveDue: false, seen: false,
-      tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, waveDur: W && W.duration_s ? W.duration_s : 0, listeners: [],
-      textures: [...textures], dirty: true, last: 0, loop: null };
+    const s = { bones, head, headE, headLook: new THREE.Quaternion(), headUp: new THREE.Quaternion().fromArray(SE.headUp), renderer, scene, camera,
+      astro, astroPos: astro.position.clone(), shift: new THREE.Vector3().fromArray(SE.rootShift).multiplyScalar(0.5), tilt, tumble, model,
+      posed, byName, swingAxis: new THREE.Vector3().fromArray(WV.swingAxis).normalize(), laptop, lapScale: LP.scale, lapMats: [grey, glow],
+      sun, sunDir: tvOff.clone().normalize(), yaw: 0, worldPerFramePx, frameH: fr[3], bobAmp: 0,
+      rail, link, canvas, gl, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, listeners: [],
+      p: 0, pt: 0, pOverride: null, scrollDirty: true, hover: -1, lastHover: -Infinity, lift: -1, nextLift: 9 + Math.random() * 3,
+      tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, textures: [...textures], dirty: true, last: 0, loop: null };
+    setYaw(s, ASTRO_YAW, M.quaternion);
     canvas.addEventListener('webglcontextlost', s.onLost = (e) => { e.preventDefault(); if (st === s) { st = null; destroy(s); } });
     return s;
   }
 
-  const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
-  function sample(tr, t, out) {
-    const ts = tr.times, qs = tr.quaternions, n = ts.length;
-    if (t <= ts[0]) return out.fromArray(qs[0]);
-    if (t >= ts[n - 1]) return out.fromArray(qs[n - 1]);
-    let i = 1;
-    while (ts[i] < t) i++;
-    _qa.fromArray(qs[i - 1]); _qb.fromArray(qs[i]);
-    return out.slerpQuaternions(_qa, _qb, (t - ts[i - 1]) / (ts[i] - ts[i - 1]));
+  // Facing: the root turns by yaw about world Y, and the light turns with it (same height and strength), so the front of the
+  // suit is lit as it was before the turn. The head's look toward the camera depends on the facing, so it is redone too.
+  function setYaw(s, yaw, baseQuat) {
+    s.yaw = yaw;
+    if (baseQuat) s.baseQuat = new THREE.Quaternion().fromArray(baseQuat);
+    s.astro.quaternion.setFromAxisAngle(Y_AXIS, yaw).multiply(s.baseQuat);
+    s.sun.position.copy(s.astroPos).add(s.sunDir.clone().applyAxisAngle(Y_AXIS, yaw).multiplyScalar(10));
+    setHeadLook(s, s.headLookFrac == null ? HEAD_LOOK : s.headLookFrac);
   }
 
-  // Pose for time t (seconds since load). Under reduced motion t stays 0 and nothing moves: the exact JSON pose.
-  function draw(s, t) {
-    const I = s.idle;
-    const k = reduce ? 0 : smooth(0, 2.5, t); // idle eases in from the exact pose
-    for (let i = 0; i < s.posed.length; i++) {
-      const p = s.posed[i];
-      if (!k) { p.bone.quaternion.copy(p.q); continue; }
-      const d = Math.sin(t * p.f + p.ph) * p.amp * k;
-      _e.set(p.off[0] + 0.4 * d, p.off[1] + 0.6 * d, p.off[2] + d);
-      p.bone.quaternion.copy(p.rest).multiply(_q.setFromEuler(_e));
+  // Float pose: turn the visor part of the way toward the camera. Worked out once as a world rotation from the exact float
+  // pose, then turned into a local one (neck space) that draw() puts on top of the posed head.
+  function setHeadLook(s, frac) {
+    s.headLookFrac = frac;
+    const head = s.head;
+    if (!head || !head.parent) return;
+    for (const e of s.posed) e.bone.quaternion.copy(e.q);
+    s.tumble.rotation.set(0, 0, 0); s.tilt.rotation.set(0, 0, 0); s.astro.position.copy(s.astroPos);
+    s.scene.updateMatrixWorld(true);
+    const hq = head.getWorldQuaternion(new THREE.Quaternion()), hp = head.getWorldPosition(new THREE.Vector3());
+    const hf = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);           // head-local +Z points out of the visor
+    const toCam = s.camera.position.clone().sub(hp).normalize();
+    const Q = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(hf, toCam), frac);
+    const pq = head.parent.getWorldQuaternion(new THREE.Quaternion());
+    s.headLook.copy(pq).invert().multiply(Q).multiply(pq);
+    if (DEV) {
+      const B = s.bones, flat = (v) => v.setY(0).normalize(), wp = (o) => o.getWorldPosition(new THREE.Vector3());
+      const chest = wp(B.Spine_38), fwd = flat(chest.clone().sub(wp(B.bagPack76))), tc = flat(s.camera.position.clone().sub(chest));
+      console.log('[astro] facing (yaw ' + (s.yaw * 180 / Math.PI).toFixed(1) + ' deg): body', fwd.toArray().map((x) => x.toFixed(3)).join(','),
+        ' to camera', tc.toArray().map((x) => x.toFixed(3)).join(','), ' angle', (Math.atan2(fwd.clone().cross(tc).y, fwd.dot(tc)) * 180 / Math.PI).toFixed(1) + ' deg',
+        ' head to camera before look', (hf.angleTo(toCam) * 180 / Math.PI).toFixed(1) + ' deg');
     }
-    if (s.head) s.head.quaternion.premultiply(s.headLook);
-    const R = I.rootTumble.axes;
-    s.tumble.rotation.set(
-      Math.sin(t * R.x.frequency_rad_s + R.x.phase_rad) * R.x.amplitude_rad * k,
-      Math.sin(t * R.y.frequency_rad_s + R.y.phase_rad) * R.y.amplitude_rad * k,
-      Math.sin(t * R.z.frequency_rad_s + R.z.phase_rad) * R.z.amplitude_rad * k);
-    const B = I.rootBob;
-    s.astro.position.y = s.astroY + Math.sin(t * B.frequency_rad_s + B.phase_rad) * B.amplitude * k;
+    s.dirty = true;
+  }
+
+  // One layout read per frame at most, and only after a scroll or resize.
+  function readProgress(s) {
+    if (reduce) { s.pt = 1; return; }
+    const vh = window.innerHeight || 1;
+    s.pt = clamp01((vh * P_START - section.getBoundingClientRect().top) / (vh * P_SPAN));
+  }
+
+  const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion();
+  const TAU = Math.PI * 2, D2R = Math.PI / 180;
+
+  // Pose for time t (seconds since load) and the smoothed progress s.p. Everything is a function of p (and t for the idle
+  // motions), so scrolling back up plays it all in reverse, the wave included. Reduced motion: seated, still.
+  function draw(s, t) {
+    const p = s.pOverride != null ? s.pOverride : reduce ? 1 : s.p;
+    const k = reduce ? 0 : smooth(0, 2.5, t);       // idle eases in from the exact pose
+    const e = smooth(0.15, 0.92, p);                // float -> seated, ease in-out
+    const settled = reduce ? 0 : smooth(0.9, 1, p); // seated idle: typing, head lifts
+    const drift = k * (1 - 0.85 * e);
+
+    // Hover wave (seated only): 0.35 s up, two waves in 1 s, 0.4 s back down to the laptop.
+    let hoverW = 0, hoverT = 0;
+    if (s.hover >= 0) {
+      hoverT = t - s.hover;
+      if (hoverT > 1.75) s.hover = -1;
+      else hoverW = smooth(0, 0.35, hoverT) * (1 - smooth(1.35, 1.75, hoverT));
+    }
+    const scrollW = reduce ? 0 : 1 - smooth(0, 0.3, p);       // the greeting wave fades out as the scroll starts
+    const waveW = Math.max(scrollW, hoverW);
+    const swing = reduce ? 0 : WAVE_DEG * D2R * Math.sin(TAU * WAVE_HZ * (hoverW > scrollW ? hoverT - 0.35 : t));
+
+    // Head lift toward the reader every 8-12 s, for 1.5 s, once seated.
+    let liftW = 0;
+    if (settled > 0) {
+      if (s.lift < 0 && t >= s.nextLift) s.lift = t;
+      if (s.lift >= 0) {
+        const lt = t - s.lift;
+        if (lt > 1.5) { s.lift = -1; s.nextLift = t + 8 + Math.random() * 4; } else liftW = smooth(0, 0.45, lt) * (1 - smooth(1.05, 1.5, lt));
+      }
+    } else { s.lift = -1; if (s.nextLift < t + 3) s.nextLift = t + 3 + Math.random() * 4; }
+
+    for (let i = 0; i < s.posed.length; i++) {
+      const b = s.posed[i], q = b.bone.quaternion;
+      if (drift) {
+        const d = Math.sin(t * b.f + b.ph) * b.amp * drift;
+        _e.set(b.off[0] + 0.4 * d, b.off[1] + 0.6 * d, b.off[2] + d);
+        q.copy(b.rest).multiply(_q.setFromEuler(_e));
+      } else q.copy(b.q);
+      if (b === s.headE) q.premultiply(s.headLook);
+      if (b.seat && e > 0) q.slerp(b.seat, e);
+      if (b.typeAxis && settled > 0) q.premultiply(_q.setFromAxisAngle(b.typeAxis, TYPE_DEG * D2R * settled * Math.sin(t * (b.name[0] === 'L' ? 10.7 : 13.1) + (b.name[0] === 'L' ? 0 : 1.9))));
+      if (b === s.headE && liftW > 0) q.slerp(s.headUp, liftW * settled);
+      if (b.wave && waveW > 0) {
+        q.slerp(b.wave, waveW);
+        if (b.swing) q.premultiply(_q.setFromAxisAngle(s.swingAxis, swing * waveW));
+      }
+    }
+
+    // Laptop
+    const lw = reduce ? 1 : smooth(0.7, 0.95, p);
+    s.laptop.visible = lw > 0.001;
+    if (s.laptop.visible) {
+      s.laptop.scale.setScalar(s.lapScale * (0.6 + 0.4 * lw));
+      s.lapMats[0].opacity = s.lapMats[1].opacity = lw;
+    }
+
+    // Root: a small shift to keep the seated figure centred, the bob and the sway.
+    s.astro.position.copy(s.astroPos).addScaledVector(s.shift, e);
+    if (k) {
+      s.astro.position.y += Math.sin(TAU * t / BOB_S) * s.bobAmp * k;
+      s.tumble.rotation.set(0, Math.sin(TAU * t / SWAY[3] + 1.3) * SWAY[2] * k, Math.sin(TAU * t / SWAY[1]) * SWAY[0] * k);
+    } else s.tumble.rotation.set(0, 0, 0);
+
     // cursor tilt (pointer position turned into -1..1 here, so at most one layout read per frame)
     if (!reduce) {
       if (s.pMoved) {
@@ -326,48 +398,29 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
         s.ty = Math.max(-1, Math.min(1, (s.py - (r.top + r.height / 2)) / (window.innerHeight / 2)));
       }
       s.cx += (s.tx - s.cx) * 0.05; s.cy += (s.ty - s.cy) * 0.05;
-      s.tilt.rotation.set(s.cy * 0.08, s.cx * 0.16, 0);
-    }
-    // wave
-    if (s.wave >= 0) {
-      const wt = t - s.wave, D = s.waveDur;
-      if (wt >= D) {
-        s.wave = -1;
-        for (let i = 0; i < s.waveBones.length; i++) { const b = s.waveBones[i]; if (!b.p) b.bone.quaternion.copy(b.rest); }
-      } else {
-        const w = smooth(0, 0.35, wt) * (1 - smooth(D - 0.5, D, wt));
-        for (let i = 0; i < s.waveBones.length; i++) {
-          const b = s.waveBones[i];
-          if (!b.p) b.bone.quaternion.copy(b.rest);
-          b.bone.quaternion.slerp(sample(b.tr, wt, _qb), w);
-        }
-      }
+      s.tilt.rotation.set(s.cy * 0.06, s.cx * 0.12, 0);
     }
     s.renderer.render(s.scene, s.camera);
-  }
-
-  function wave(s) {
-    if (reduce || !s.waveDur || s.wave >= 0) return;
-    s.wave = (performance.now() - s.t0) / 1000;
-    s.lastWave = performance.now();
-    kick(s);
+    s.waving = waveW > 0.001;
   }
 
   const idle = () => new Promise((r) => (window.requestIdleCallback ? window.requestIdleCallback(r, { timeout: 500 }) : setTimeout(r, 16)));
   const frame = () => new Promise((r) => requestAnimationFrame(r));
 
-  // Render on demand. While anything is changing (idle easing in, a wave, the cursor tilt catching up, a resize) every
-  // frame is drawn; once settled only the slow idle drift moves, so it drops to 30 fps. Off screen or in a hidden tab the
-  // loop stops entirely. Under reduced motion nothing moves: one frame per change.
+  // Render on demand. While anything is changing (scroll progress catching up, a wave, a head lift, the idle easing in, the
+  // cursor tilt) every frame is drawn; once settled only slow motions are left (bob, drift, typing), so it drops to 30 fps.
+  // Off screen or in a hidden tab the loop stops entirely. Under reduced motion: one frame per change.
   function kick(s) {
     if (s.raf || !s.visible || document.hidden || st !== s) return;
     if (!s.loop) s.loop = (now) => {
       s.raf = 0;
       if (st !== s || !s.visible || document.hidden) return;
+      if (s.scrollDirty) { s.scrollDirty = false; readProgress(s); }
       if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } return; }
-      if (s.waveDue) { s.waveDue = false; wave(s); }
+      const moving = Math.abs(s.pt - s.p) > 0.0005;
+      s.p = moving ? s.p + (s.pt - s.p) * P_EASE : s.pt;
       const t = (now - s.t0) / 1000;
-      const busy = s.dirty || s.pMoved || s.wave >= 0 || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
+      const busy = moving || s.dirty || s.pMoved || s.waving || s.hover >= 0 || s.lift >= 0 || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
       if (busy || now - s.last >= 30) { s.last = now; s.dirty = false; draw(s, t); }
       s.raf = requestAnimationFrame(s.loop);
     };
@@ -375,19 +428,22 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   }
 
   function watch(s) {
-    // Render only while the canvas is on screen. The first time it is properly in view, wave once.
+    // Render only while the canvas is on screen.
     s.io = new IntersectionObserver((es) => {
-      const e = es[es.length - 1];
-      s.visible = e.isIntersecting;
-      if (s.visible && !s.seen && e.intersectionRatio >= 0.5) { s.seen = true; s.waveDue = true; }
-      if (s.visible) kick(s);
-    }, { threshold: [0, 0.5] });
+      s.visible = es[es.length - 1].isIntersecting;
+      if (s.visible) { s.scrollDirty = true; kick(s); }
+    });
     s.io.observe(s.link);
     const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); s.listeners.push([el, ev, fn, o]); };
-    on(s.link, 'pointerenter', () => { if (performance.now() - s.lastWave >= HOVER_GAP) { s.waveDue = true; kick(s); } });
-    if (!reduce) {
-      on(window, 'pointermove', (e) => { s.px = e.clientX; s.py = e.clientY; s.pMoved = true; }, { passive: true });
-    }
+    on(window, 'scroll', () => { s.scrollDirty = true; kick(s); }, { passive: true });
+    on(window, 'resize', () => { s.scrollDirty = true; kick(s); }, { passive: true });
+    // Hover, once seated: the near hand leaves the laptop to wave twice, at most every 6 s.
+    on(s.link, 'pointerenter', () => {
+      const now = performance.now();
+      if (reduce || s.p < 0.98 || s.hover >= 0 || now - s.lastHover < HOVER_GAP) return;
+      s.lastHover = now; s.hover = (now - s.t0) / 1000; kick(s);
+    });
+    if (!reduce) on(window, 'pointermove', (e) => { s.px = e.clientX; s.py = e.clientY; s.pMoved = true; }, { passive: true });
     on(document, 'visibilitychange', () => {
       if (document.hidden) { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; } else kick(s);
     });
