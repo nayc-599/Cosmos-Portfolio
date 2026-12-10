@@ -1,6 +1,6 @@
 /* Pose tuner for the Experience astronaut. Dev only: astronaut.js imports this module only when the URL has ?pose=1.
-   Sliders for the facing (ASTRO_YAW), the float head look, every bone of the seated pose and of the wave, and a scrub for
-   the scroll progress. "Copy JSON" copies the result, ready to paste into assets/models/astronaut-pose.json. */
+   Sliders for the facing (ASTRO_YAW), the float head look, every bone of the seated pose, and a scrub for the scroll
+   progress. The wave is Celestial Journey's own clip (astronaut-wave.json), so it has no sliders. "Copy JSON" copies the result, ready to paste into assets/models/astronaut-pose.json. */
 export default function tuner({ s, THREE, setYaw, setHeadLook, kick }) {
   const D = Math.PI / 180, r5 = (a) => a.map((x) => +x.toFixed(5));
   const box = document.createElement('div');
@@ -33,18 +33,15 @@ export default function tuner({ s, THREE, setYaw, setHeadLook, kick }) {
   row(g1, 'ASTRO_YAW', -180, 180, 0.1, yawDeg, (v) => { yawDeg = v; setYaw(v * D); });
   row(g1, 'head look', 0, 1, 0.01, look, (v) => { look = v; setHeadLook(v); });
 
-  // Bones: Euler XYZ offsets (degrees) on top of the stored quaternions, in each bone's own space.
-  const tuned = { seat: {}, wave: {} };
-  const bonesOf = (key) => s.posed.filter((e) => e[key]);
-  for (const [key, title] of [['seat', 'Seated pose'], ['wave', 'Wave (near arm)']]) {
-    const g = group(title);
-    for (const e of bonesOf(key)) {
-      const base = e[key].clone(), off = [0, 0, 0];
-      const apply = () => { e[key].copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(off[0] * D, off[1] * D, off[2] * D, 'XYZ'))); };
-      const sub = document.createElement('div'); sub.innerHTML = '<div style="margin-top:6px;opacity:.75">' + e.name + '</div>'; g.appendChild(sub);
-      ['x', 'y', 'z'].forEach((ax, i) => row(sub, ax + ' (deg)', -90, 90, 1, 0, (v) => { off[i] = v; apply(); }));
-      tuned[key][e.name] = e[key];
-    }
+  // Seated bones: Euler XYZ offsets (degrees) on top of the stored quaternions, in each bone's own space.
+  const tuned = {};
+  const g = group('Seated pose');
+  for (const e of s.posed.filter((x) => x.seat)) {
+    const base = e.seat.clone(), off = [0, 0, 0];
+    const apply = () => { e.seat.copy(base).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(off[0] * D, off[1] * D, off[2] * D, 'XYZ'))); };
+    const sub = document.createElement('div'); sub.innerHTML = '<div style="margin-top:6px;opacity:.75">' + e.name + '</div>'; g.appendChild(sub);
+    ['x', 'y', 'z'].forEach((ax, i) => row(sub, ax + ' (deg)', -90, 90, 1, 0, (v) => { off[i] = v; apply(); }));
+    tuned[e.name] = e.seat;
   }
 
   // Copy JSON
@@ -52,9 +49,8 @@ export default function tuner({ s, THREE, setYaw, setHeadLook, kick }) {
   btn.style.cssText = 'margin-top:10px;padding:5px 10px;background:#F2B866;color:#111;border:0;border-radius:4px;cursor:pointer';
   const note = document.createElement('div'); note.style.cssText = 'margin-top:6px;opacity:.7';
   btn.addEventListener('click', async () => {
-    const out = { ASTRO_YAW_deg: yawDeg, HEAD_LOOK: look, seated: { bones: {} }, wave: { bones: {} } };
-    for (const [n, q] of Object.entries(tuned.seat)) out.seated.bones[n] = r5(q.toArray());
-    for (const [n, q] of Object.entries(tuned.wave)) out.wave.bones[n] = r5(q.toArray());
+    const out = { ASTRO_YAW_deg: yawDeg, HEAD_LOOK: look, seated: { bones: {} } };
+    for (const [n, q] of Object.entries(tuned)) out.seated.bones[n] = r5(q.toArray());
     const text = JSON.stringify(out, null, 1);
     try { await navigator.clipboard.writeText(text); note.textContent = 'Copied. Paste the bones into astronaut-pose.json, and the yaw and head look into astronaut.js.'; }
     catch (err) { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'width:100%;height:120px'; note.replaceChildren(ta); ta.select(); }

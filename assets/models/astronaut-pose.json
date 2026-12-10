@@ -1,6 +1,6 @@
 {
  "about": {
-  "source": "Float pose: Celestial Journey Act IV, live capture (three.js r128). Seated and wave: solved on this rig in the browser (aimed in the body's own frame, two-bone IK for the hands), adjustable live with ?pose=1 (Copy JSON).",
+  "source": "Float pose: Celestial Journey Act IV, live capture (three.js r128). Seated: solved on this rig in the browser (aimed in the body's own frame, two-bone IK for the hands), adjustable live with ?pose=1 (Copy JSON).",
   "conventions": {
    "quaternion": "[x, y, z, w], bone-local",
    "euler": "three.js 'XYZ', radians",
@@ -254,14 +254,5 @@
    "scale": 43.987
   },
   "note": "headUp: the head lifted toward the reader (idle). typingAxes: elbow hinge axes in each elbow's parent space. laptop: transform of a 1-unit-wide laptop in Spine_38 space. rootShift: world offset that keeps the seated figure centred (astronaut.js applies half of it)."
- },
- "wave": {
-  "bones": {
-   "L_Arm10": [-0.11812, -0.36917, 0.05907, 0.91993],
-   "L_Elbow11": [0.16553, 0.23215, -0.52372, -0.80276],
-   "L_Wrist12": [0.98495, 0.04732, 0.06414, 0.15339]
-  },
-  "swingAxis": [0.72917, -0.24198, 0.64013],
-  "note": "Near arm (the astronaut's left) raised; the forearm swings about swingAxis (in L_Arm10 space)."
  }
 }

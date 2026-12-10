@@ -1,13 +1,15 @@
 /* The floating astronaut beside Experience. It starts in Celestial Journey's Act IV float pose, turned to the reader and
    waving, and as Experience scrolls by it settles into a seated pose working on a laptop. Scrolling back reverses it.
    Loaded on demand by main.js, on wide screens only. three.js comes from vendor/ through the import map in index.html.
-   Poses, camera and crop come from assets/models/astronaut-pose.json. With ?pose=1, astro-tuner.js adds a pose panel. */
+   Poses, camera and crop come from assets/models/astronaut-pose.json, the wave from astronaut-wave.json (Celestial Journey's
+   own clip). With ?pose=1, astro-tuner.js adds a pose panel. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const MODEL = 'assets/models/astronaut.glb';
 const POSE = 'assets/models/astronaut-pose.json';
+const WAVE = 'assets/models/astronaut-wave.json'; // Celestial Journey's own wave clip (right arm), fetched with the model
 const JOURNEY = 'https://nc-celestial-journey.vercel.app';
 const W_MAX = 340, ASPECT = 340 / 460;   // canvas size and shape
 const MIN_ROOM = 320;                     // below this much free space to the right of the text, it is not shown
@@ -18,7 +20,7 @@ const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1
 
 // Scroll progress p: 0 when Experience's top reaches 60% of the viewport, 1 a further 70% of the viewport later.
 const P_START = 0.6, P_SPAN = 0.7, P_EASE = 0.12;
-const WAVE_DEG = 25, WAVE_HZ = 2;         // forearm swing of the wave
+const WAVE_FADE = 0.3;                    // hover wave: blend in from typing and back out, seconds
 const TYPE_DEG = 2;                       // forearm typing, once seated
 const HOVER_GAP = 6000;                   // at most one hover wave per 6 s
 const BOB_PX = 2.5, BOB_S = 4;            // 5 px up and down over 4 s
@@ -107,14 +109,12 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     try {
       if (MeshoptDecoder.useWorkers) MeshoptDecoder.useWorkers(1); // decode the geometry off the main thread
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-      const [pose, gltf] = await Promise.all([
-        fetch(POSE).then((r) => (r.ok ? r.json() : Promise.reject(new Error('pose')))),
-        loader.loadAsync(MODEL)
-      ]);
+      const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u))));
+      const [pose, wave, gltf] = await Promise.all([json(POSE), json(WAVE), loader.loadAsync(MODEL)]);
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
       await idle();
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
-      s = makeScene(canvas, gl, pose, gltf);
+      s = makeScene(canvas, gl, pose, wave, gltf);
       st = s;
       s.rail.hidden = true;
       timeline.appendChild(s.rail);
@@ -146,7 +146,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
   }
 
-  function makeScene(canvas, gl, pose, gltf) {
+  function makeScene(canvas, gl, pose, wave, gltf) {
     THREE.ColorManagement.enabled = false;  // Celestial Journey (r128) treats colours as linear
     const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false, powerPreference: 'low-power' });
     renderer.debug.checkShaderErrors = false; // no synchronous getProgramInfoLog round trips
@@ -187,8 +187,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const k in m) if (m[k] && m[k].isTexture) textures.add(m[k]);
     });
 
-    // Posed bones. Float: rest x offset (Euler XYZ), plus a slow drift. Seated, wave and typing data hang off the same entries.
-    const FL = pose.float, SE = pose.seated, WV = pose.wave;
+    // Posed bones. Float: rest x offset (Euler XYZ), plus a slow drift. Seated and typing data hang off the same entries.
+    const FL = pose.float, SE = pose.seated;
     const posed = [], byName = {};
     for (const [name, b] of Object.entries(FL.bones)) {
       const bone = bones[name];
@@ -197,11 +197,17 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       const e = { name, bone, rest: new THREE.Quaternion().fromArray(b.restQuaternion), off: b.offsetEulerXYZ.slice(),
         q: new THREE.Quaternion().fromArray(b.quaternion), amp: d ? d.amplitude : 0, f: d ? d.frequency_rad_s : 0, ph: d ? d.phase_rad : 0,
         seat: SE.bones[name] ? new THREE.Quaternion().fromArray(SE.bones[name]) : null,
-        wave: WV.bones[name] ? new THREE.Quaternion().fromArray(WV.bones[name]) : null,
-        typeAxis: SE.typingAxes[name] ? new THREE.Vector3().fromArray(SE.typingAxes[name]).normalize() : null,
-        swing: name === 'L_Elbow11' };
+        typeAxis: SE.typingAxes[name] ? new THREE.Vector3().fromArray(SE.typingAxes[name]).normalize() : null };
       posed.push(e); byName[name] = e;
       bone.quaternion.copy(e.q);
+    }
+
+    // Wave: Celestial Journey's clip, absolute local rotations for the right-arm chain, laid over whatever pose the arm is in
+    // (float, the blend, or seated) by weight. Bones it does not pose (fingers, twist segments) hold their rest rotation.
+    const waveTracks = [];
+    for (const [name, keys] of Object.entries(wave.bones)) {
+      const bone = bones[name];
+      if (bone) waveTracks.push({ bone, e: byName[name] || null, rest: bone.quaternion.clone(), keys: Float32Array.from(keys), n: keys.length / 4 });
     }
     const head = bones.head42;
     const headE = byName.head42 || null;
@@ -272,7 +278,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
 
     const s = { bones, head, headE, headLook: new THREE.Quaternion(), headUp: new THREE.Quaternion().fromArray(SE.headUp), renderer, scene, camera,
       astro, astroPos: astro.position.clone(), shift: new THREE.Vector3().fromArray(SE.rootShift).multiplyScalar(0.5), tilt, tumble, model,
-      posed, byName, swingAxis: new THREE.Vector3().fromArray(WV.swingAxis).normalize(), laptop, lapScale: LP.scale, lapMats: [grey, glow],
+      posed, byName, waveTracks, waveFps: wave.fps, waveDur: wave.duration_s, laptop, lapScale: LP.scale, lapMats: [grey, glow],
       sun, sunDir: tvOff.clone().normalize(), yaw: 0, worldPerFramePx, frameH: fr[3], bobAmp: 0,
       rail, link, canvas, gl, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, listeners: [],
       p: 0, pt: 0, pOverride: null, scrollDirty: true, hover: -1, lastHover: -Infinity, lift: -1, nextLift: 9 + Math.random() * 3,
@@ -324,7 +330,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     s.pt = clamp01((vh * P_START - section.getBoundingClientRect().top) / (vh * P_SPAN));
   }
 
-  const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion();
+  const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qk = [0, 0, 0, 1];
   const TAU = Math.PI * 2, D2R = Math.PI / 180;
 
   // Pose for time t (seconds since load) and the smoothed progress s.p. Everything is a function of p (and t for the idle
@@ -336,16 +342,17 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const settled = reduce ? 0 : smooth(0.9, 1, p); // seated idle: typing, head lifts
     const drift = k * (1 - 0.85 * e);
 
-    // Hover wave (seated only): 0.35 s up, two waves in 1 s, 0.4 s back down to the laptop.
+    // Hover wave (seated only): one cycle of the clip, blending in from the typing pose and back out over WAVE_FADE each.
+    const WD = s.waveDur;
     let hoverW = 0, hoverT = 0;
     if (s.hover >= 0) {
       hoverT = t - s.hover;
-      if (hoverT > 1.75) s.hover = -1;
-      else hoverW = smooth(0, 0.35, hoverT) * (1 - smooth(1.35, 1.75, hoverT));
+      if (hoverT > WD) s.hover = -1;
+      else hoverW = smooth(0, WAVE_FADE, hoverT) * (1 - smooth(WD - WAVE_FADE, WD, hoverT));
     }
-    const scrollW = reduce ? 0 : 1 - smooth(0, 0.3, p);       // the greeting wave fades out as the scroll starts
+    const scrollW = reduce ? 0 : 1 - smooth(0, 0.3, p);       // the greeting wave loops at p = 0, fading out by p = 0.3
     const waveW = Math.max(scrollW, hoverW);
-    const swing = reduce ? 0 : WAVE_DEG * D2R * Math.sin(TAU * WAVE_HZ * (hoverW > scrollW ? hoverT - 0.35 : t));
+    const waveT = hoverW > scrollW ? hoverT : t % WD;
 
     // Head lift toward the reader every 8-12 s, for 1.5 s, once seated.
     let liftW = 0;
@@ -368,10 +375,20 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (b.seat && e > 0) q.slerp(b.seat, e);
       if (b.typeAxis && settled > 0) q.premultiply(_q.setFromAxisAngle(b.typeAxis, TYPE_DEG * D2R * settled * Math.sin(t * (b.name[0] === 'L' ? 10.7 : 13.1) + (b.name[0] === 'L' ? 0 : 1.9))));
       if (b === s.headE && liftW > 0) q.slerp(s.headUp, liftW * settled);
-      if (b.wave && waveW > 0) {
-        q.slerp(b.wave, waveW);
-        if (b.swing) q.premultiply(_q.setFromAxisAngle(s.swingAxis, swing * waveW));
+    }
+    // Wave on top, slerped from the pose by weight (at weight 0 the arm is exactly the pose, and the rest of the chain at rest).
+    const fi = waveT * s.waveFps, i0 = Math.floor(fi), fr = fi - i0;
+    for (let i = 0; i < s.waveTracks.length; i++) {
+      const w = s.waveTracks[i], q = w.bone.quaternion;
+      if (!w.e) q.copy(w.rest);
+      if (waveW <= 0) continue;
+      if (w.n === 1) _q.fromArray(w.keys);
+      else {
+        const a = Math.min(i0, w.n - 1), b = Math.min(i0 + 1, w.n - 1);
+        THREE.Quaternion.slerpFlat(_qk, 0, w.keys, a * 4, w.keys, b * 4, fr);
+        _q.fromArray(_qk);
       }
+      q.slerp(_q, waveW);
     }
 
     // Laptop
