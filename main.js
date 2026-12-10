@@ -289,7 +289,7 @@
     if (a !== active) {
       active = a;
       navLinks.forEach((l, i) => l.setAttribute('aria-current', i === active ? 'true' : 'false'));
-      if (sky) drawSky();
+      if (sky && y < vh * 1.5) drawSky(); // off screen it is redrawn by kickSky() on the way back up
     }
     if (!live) return;
     const trTop = $('#track').getBoundingClientRect().top;
@@ -509,12 +509,16 @@
   function initAstronaut() {
     const sec = $('#experience'), tl = $('#timeline');
     if (!sec || !tl || !('IntersectionObserver' in window)) return;
+    const saveData = !!(navigator.connection && navigator.connection.saveData);
+    if (saveData) return;
     let started = false;
+    const idle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
+    // Nothing (three.js, loaders, model, pose) is requested until Experience is within 800px of the viewport.
     const io = new IntersectionObserver((es) => {
-      if (started || !es[es.length - 1].isIntersecting || astroRoom() < 320) return;
+      if (started || !es[es.length - 1].isIntersecting || window.innerWidth < 1100 || astroRoom() < 320) return;
       started = true; io.disconnect();
-      import('./astronaut.js').then((m) => m.mountAstronaut({ section: sec, timeline: tl, room: astroRoom, reduce })).catch(() => {});
-    }, { rootMargin: '100% 0px' });
+      idle(() => import('./astronaut.js').then((m) => m.mountAstronaut({ section: sec, timeline: tl, room: astroRoom, reduce })).catch(() => {}));
+    }, { rootMargin: '800px 0px' });
     io.observe(sec);
     // A window made wider later gets another look.
     window.addEventListener('resize', () => { if (!started) { io.unobserve(sec); io.observe(sec); } });

@@ -10,14 +10,16 @@ const POSE = 'assets/models/astronaut-pose.json';
 const JOURNEY = 'https://nc-celestial-journey.vercel.app';
 const W_MAX = 340, ASPECT = 340 / 460;   // canvas size and shape
 const MIN_ROOM = 320;                     // below this much free space to the right of the text, it is not shown
-const DPR_MAX = 1.5;
+const DPR_MAX = 1.25;
 const FAR_MS = 30000;                     // dispose after this long away from the section
 const HOVER_GAP = 6000;                   // at most one hover wave per 6 s
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
 
 // The lights that reach the astronaut in Celestial Journey's Act IV, read live from the site (three r128, legacy light units).
 // Its orange sun and hemisphere light are hidden in that act, so they are left out. Legacy lighting is pi times brighter than
-// current three.js for the same number, hence the * PI below.
+// current three.js for the same number, hence the * PI below. To stay at two lights, key and travel are folded into one
+// directional light (their intensity-weighted direction sum: exact for diffuse wherever both face the surface), and the
+// origin light (about 1.6% of the key) is dropped.
 const LIGHTS = {
   ambient: [0x2a2740, 0.96],
   key: [0xdfe6ff, 0.55, [-6, 8, 10]],                   // direction the light comes from
@@ -67,7 +69,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.renderer.setPixelRatio(Math.min(DPR_MAX, window.devicePixelRatio || 1));
       s.renderer.setSize(g.w, g.h, false);
       s.dirty = true;
-      if (reduce) draw(s, 0);
+      kick(s);
     }
   }
 
@@ -76,27 +78,35 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const g = geom();
     if (!g) { building = 0; return; }
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, stencil: false, powerPreference: 'low-power' });
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true, stencil: false, depth: true, powerPreference: 'low-power' });
     if (!gl) { building = 0; return; }
     let s = null;
     try {
+      if (MeshoptDecoder.useWorkers) MeshoptDecoder.useWorkers(1); // decode the geometry off the main thread
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const [pose, gltf] = await Promise.all([
         fetch(POSE).then((r) => (r.ok ? r.json() : Promise.reject(new Error('pose')))),
         loader.loadAsync(MODEL)
       ]);
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
+      await idle();
+      if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
       s = makeScene(canvas, gl, pose, gltf);
       st = s;
       s.rail.hidden = true;
       timeline.appendChild(s.rail);
       place(g);
-      s.rail.hidden = false;
-      draw(s, 0);
+      // Get everything onto the GPU before the first frame, in small idle-time pieces: textures one at a time, then the
+      // shaders compiled in parallel (KHR_parallel_shader_compile). A first render() with nothing compiled stalls for 0.5 s.
+      for (const tex of s.textures) { await idle(); if (st !== s) return; s.renderer.initTexture(tex); }
+      await idle();
       await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
       if (st !== s) return;
+      s.rail.hidden = false;      // still at opacity 0: the first frame is drawn before it fades in
       draw(s, 0);
-      requestAnimationFrame(() => { if (st === s) s.link.classList.add('is-in'); });
+      await frame();
+      if (st !== s) return;
+      s.link.classList.add('is-in');
       watch(s);
     } catch (e) {
       // WebGL or the model failed: show nothing, log nothing.
@@ -108,7 +118,9 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
 
   function makeScene(canvas, gl, pose, gltf) {
     THREE.ColorManagement.enabled = false;  // Celestial Journey (r128) treats colours as linear
-    const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });
+    const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false, powerPreference: 'low-power' });
+    renderer.debug.checkShaderErrors = false; // no synchronous getProgramInfoLog round trips
+    renderer.shadowMap.enabled = false;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // r128's default output, no tone mapping
     renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
@@ -139,8 +151,11 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
         m.customProgramCacheKey = () => 'specgloss-diffuse';
       }
     });
-    const bones = {};
-    model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+    const bones = {}, textures = new Set();
+    model.traverse((o) => {
+      if (o.isBone) bones[o.name] = o;
+      if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) for (const k in m) if (m[k] && m[k].isTexture) textures.add(m[k]);
+    });
 
     // The 18 posed bones: posed = rest x offset (Euler XYZ), relative to rest. The JSON's quaternion is that product, no drift.
     const posed = [];
@@ -166,20 +181,18 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       });
     }
 
-    // Lights
+    // Lights: ambient + one directional (see LIGHTS).
     const L = LIGHTS, PI = Math.PI;
     scene.add(new THREE.AmbientLight(L.ambient[0], L.ambient[1] * PI));
-    for (const k of ['key', 'origin']) {
-      const dl = new THREE.DirectionalLight(L[k][0], L[k][1] * PI);
-      dl.position.copy(astro.position).add(new THREE.Vector3().fromArray(L[k][2]));
-      dl.target = astro;
-      scene.add(dl);
-    }
-    // r128 legacy point falloff is (1 - d/range)^2, nearly flat across the figure; decay 0 plus that factor matches it closely.
+    // r128 legacy point falloff is (1 - d/range)^2, nearly flat across the figure, so the travel light acts as a direction.
     const tv = L.travel, tvOff = new THREE.Vector3().fromArray(tv[2]);
-    const travel = new THREE.PointLight(tv[0], tv[1] * Math.pow(1 - tvOff.length() / tv[3], 2) * PI, tv[3], 0);
-    travel.position.copy(astro.position).add(tvOff);
-    scene.add(travel);
+    const iKey = L.key[1], iTv = tv[1] * Math.pow(1 - tvOff.length() / tv[3], 2);
+    const dir = new THREE.Vector3().fromArray(L.key[2]).normalize().multiplyScalar(iKey).addScaledVector(tvOff.clone().normalize(), iTv);
+    const col = new THREE.Color(L.key[0]).multiplyScalar(iKey).add(new THREE.Color(tv[0]).multiplyScalar(iTv)).multiplyScalar(1 / (iKey + iTv));
+    const sun = new THREE.DirectionalLight(col, dir.length() * PI);
+    sun.position.copy(astro.position).add(dir.normalize().multiplyScalar(10));
+    sun.target = astro;
+    scene.add(sun);
 
     // Camera: Celestial Journey's Act IV camera exactly, with the frame cropped (setViewOffset) to the astronaut.
     const C = pose.camera;
@@ -216,7 +229,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
 
     const s = { renderer, scene, camera, astro, astroY: M.position[1], tilt, tumble, model, posed, waveBones, rail, link, canvas, gl,
       idle: pose.idle, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, wave: -1, lastWave: -Infinity, waveDue: false, seen: false,
-      tx: 0, ty: 0, cx: 0, cy: 0, waveDur: W && W.duration_s ? W.duration_s : 0, listeners: [] };
+      tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, waveDur: W && W.duration_s ? W.duration_s : 0, listeners: [],
+      textures: [...textures], dirty: true, last: 0, loop: null };
     canvas.addEventListener('webglcontextlost', s.onLost = (e) => { e.preventDefault(); if (st === s) { st = null; destroy(s); } });
     return s;
   }
@@ -236,7 +250,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   function draw(s, t) {
     const I = s.idle;
     const k = reduce ? 0 : smooth(0, 2.5, t); // idle eases in from the exact pose
-    for (const p of s.posed) {
+    for (let i = 0; i < s.posed.length; i++) {
+      const p = s.posed[i];
       if (!k) { p.bone.quaternion.copy(p.q); continue; }
       const d = Math.sin(t * p.f + p.ph) * p.amp * k;
       _e.set(p.off[0] + 0.4 * d, p.off[1] + 0.6 * d, p.off[2] + d);
@@ -249,8 +264,14 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       Math.sin(t * R.z.frequency_rad_s + R.z.phase_rad) * R.z.amplitude_rad * k);
     const B = I.rootBob;
     s.astro.position.y = s.astroY + Math.sin(t * B.frequency_rad_s + B.phase_rad) * B.amplitude * k;
-    // cursor tilt
+    // cursor tilt (pointer position turned into -1..1 here, so at most one layout read per frame)
     if (!reduce) {
+      if (s.pMoved) {
+        s.pMoved = false;
+        const r = s.canvas.getBoundingClientRect();
+        s.tx = Math.max(-1, Math.min(1, (s.px - (r.left + r.width / 2)) / (window.innerWidth / 2)));
+        s.ty = Math.max(-1, Math.min(1, (s.py - (r.top + r.height / 2)) / (window.innerHeight / 2)));
+      }
       s.cx += (s.tx - s.cx) * 0.05; s.cy += (s.ty - s.cy) * 0.05;
       s.tilt.rotation.set(s.cy * 0.08, s.cx * 0.16, 0);
     }
@@ -259,10 +280,11 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       const wt = t - s.wave, D = s.waveDur;
       if (wt >= D) {
         s.wave = -1;
-        for (const b of s.waveBones) if (!b.p) b.bone.quaternion.copy(b.rest);
+        for (let i = 0; i < s.waveBones.length; i++) { const b = s.waveBones[i]; if (!b.p) b.bone.quaternion.copy(b.rest); }
       } else {
         const w = smooth(0, 0.35, wt) * (1 - smooth(D - 0.5, D, wt));
-        for (const b of s.waveBones) {
+        for (let i = 0; i < s.waveBones.length; i++) {
+          const b = s.waveBones[i];
           if (!b.p) b.bone.quaternion.copy(b.rest);
           b.bone.quaternion.slerp(sample(b.tr, wt, _qb), w);
         }
@@ -278,16 +300,25 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     kick(s);
   }
 
+  const idle = () => new Promise((r) => (window.requestIdleCallback ? window.requestIdleCallback(r, { timeout: 500 }) : setTimeout(r, 16)));
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+
+  // Render on demand. While anything is changing (idle easing in, a wave, the cursor tilt catching up, a resize) every
+  // frame is drawn; once settled only the slow idle drift moves, so it drops to 30 fps. Off screen or in a hidden tab the
+  // loop stops entirely. Under reduced motion nothing moves: one frame per change.
   function kick(s) {
-    if (reduce || s.raf || !s.visible || st !== s) return;
-    const loop = (now) => {
+    if (s.raf || !s.visible || document.hidden || st !== s) return;
+    if (!s.loop) s.loop = (now) => {
       s.raf = 0;
-      if (st !== s || !s.visible) return;
+      if (st !== s || !s.visible || document.hidden) return;
+      if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } return; }
       if (s.waveDue) { s.waveDue = false; wave(s); }
-      draw(s, (now - s.t0) / 1000);
-      s.raf = requestAnimationFrame(loop);
+      const t = (now - s.t0) / 1000;
+      const busy = s.dirty || s.pMoved || s.wave >= 0 || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
+      if (busy || now - s.last >= 30) { s.last = now; s.dirty = false; draw(s, t); }
+      s.raf = requestAnimationFrame(s.loop);
     };
-    s.raf = requestAnimationFrame(loop);
+    s.raf = requestAnimationFrame(s.loop);
   }
 
   function watch(s) {
@@ -302,12 +333,11 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); s.listeners.push([el, ev, fn, o]); };
     on(s.link, 'pointerenter', () => { if (performance.now() - s.lastWave >= HOVER_GAP) { s.waveDue = true; kick(s); } });
     if (!reduce) {
-      on(window, 'pointermove', (e) => {
-        const r = s.canvas.getBoundingClientRect();
-        s.tx = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
-        s.ty = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2)));
-      }, { passive: true });
+      on(window, 'pointermove', (e) => { s.px = e.clientX; s.py = e.clientY; s.pMoved = true; }, { passive: true });
     }
+    on(document, 'visibilitychange', () => {
+      if (document.hidden) { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; } else kick(s);
+    });
   }
 
   function disposeScene(root) {
@@ -339,7 +369,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     if (st) { const s = st; st = null; destroy(s); }
   }
 
-  new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; update(); }, { rootMargin: '150% 0px' }).observe(section);
+  new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; update(); }, { rootMargin: '800px 0px' }).observe(section);
   let rt = 0;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 150); });
   update();
