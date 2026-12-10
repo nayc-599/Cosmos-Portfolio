@@ -1,5 +1,6 @@
-/* The floating astronaut beside Experience. It starts in Celestial Journey's Act IV float pose, turned to the reader and
-   waving, and as Experience scrolls by it settles into a seated pose working on a laptop. Scrolling back reverses it.
+/* The floating astronaut beside Experience. Once the top of Experience is near the top of the screen it fades in, in
+   Celestial Journey's Act IV float pose, waves, catches a laptop that drifts in, sits and works on it: a timed sequence
+   (not tied to scroll). Scrolling back up above the trigger fades it out and resets it, so it replays next time.
    Loaded on demand by main.js, on wide screens only. three.js comes from vendor/ through the import map in index.html.
    Poses, camera and crop come from assets/models/astronaut-pose.json, the wave from astronaut-wave.json (Celestial Journey's
    own clip). With ?pose=1, astro-tuner.js adds a pose panel. */
@@ -19,17 +20,21 @@ const DPR_MAX = 1.25;
 const FAR_MS = 30000;                     // dispose after this long away from the section
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
 
-// Nothing is shown until the whole drawn body (pose.boxes, helmet top to boots) is inside the viewport with EDGE px to spare.
-// Scroll progress p then restarts: 0 at the moment it became fully visible, 1 a further 70% of the viewport later.
-const EDGE = 16;
-const P_SPAN = 0.7, P_EASE = 0.12;
-// Timeline along p: the greeting wave alone to 0.25, the wave fading out and the arm coming down 0.25-0.45, the blend into
-// the relaxed seated pose 0.35-0.92. The laptop: drifts in closed from just off the right edge 0.40-0.70; the hands reach
-// for it 0.62-0.70 and catch it at 0.70 (it joins the body there), it eases onto the lap 0.70-0.75; the right hand lifts
-// the lid 0-110 deg (ease-out) 0.75-0.92 while the left steadies the base; both hands settle onto the keys 0.92-0.99, then
-// typing starts.
-const P_WAVE = [0.25, 0.45], P_SEAT = [0.35, 0.92];
-const P_DRIFT = [0.40, 0.70], P_REACH = [0.62, 0.70], P_CATCH = [0.70, 0.75], P_LIDGRIP = [0.72, 0.76], P_OPEN = [0.75, 0.92], P_SETTLE = [0.92, 0.99], P_TYPE = [0.96, 1];
+// Trigger: the top of Experience within TRIGGER x the viewport height of the viewport's top. Nothing is drawn before that.
+// Scrolling back up so it is below that line again (plus a few px) fades it out and resets the sequence.
+const TRIGGER = 0.15, UNTRIGGER_PX = 8;
+// The sequence, in seconds since the trigger (its clock only runs while it is being drawn, so off screen it waits):
+//   0-0.4 fade in (CSS), float pose, facing the reader; 0.4-3.0 Celestial Journey's wave, 1.5 cycles, easing in and out;
+//   3.0-4.2 the arm comes down while a closed laptop drifts in from the right edge, turning; 3.6-4.2 the right hand reaches
+//   for it, the left 3.9-4.3 (once the laptop has passed over it: it comes in from the left hand's side);
+//   4.2 caught (it joins the body: Object3D.attach), 4.2-5.4 it eases onto the lap; 4.8-6.0 the body eases into the seated
+//   pose while the right hand lifts the lid 0-110 deg (ease-out, 5.0-5.65) and the left steadies the base; 5.6-6.0 both
+//   hands settle onto the keys; from 6.0 settled idle: typing, breathing, bob, the occasional head lift.
+const T_WAVE_IN = [0.4, 1.0], T_WAVE_OUT = [3.0, 3.9], WAVE_CYCLES = 1.5, T_WAVE_FULL = [0.4, 3.0];
+const T_DRIFT = [3.0, 4.2], T_REACH = [3.6, 4.2], T_REACH_L = [3.9, 4.3], T_CATCH = [4.2, 5.4], T_SEAT = [4.8, 6.0];
+const T_LIDGRIP = [4.75, 5.05], T_OPEN = [5.0, 5.65], T_SETTLE = [5.6, 6.0], T_TYPE = [6.0, 6.6], T_SETTLED = [5.7, 6.2];
+const T_END = 6.6;                        // everything after this is the idle loop
+const HAND_WARN_CM = 3;                   // ?pose=1: warn when a hand is further than this from its keyboard target
 const LID_DEG = 110, DRIFT_TURN = 30;     // lid fully open; the laptop's turn over the drift (deg)
 const GRIP_CLEAR = 0.006;                 // fingertips this far outside the laptop's sides while holding it (world units)
 const TYPE_DEG = 2;                       // forearm typing fallback (pose.seated.typing gives the measured range)
@@ -59,7 +64,7 @@ const DEV = /[?&]pose=1\b/.test(location.search); // dev only: loads the pose tu
 // to screen right, backpack showing. ASTRO_YAW turns the whole root about world Y: -29.1 deg to face the camera, then
 // another -35 deg toward screen left (the text column), so it is seen more from the side and looks less posed at the camera.
 // Measured with ?pose=1, which logs it again.
-const ASTRO_YAW = -64.1 * Math.PI / 180;
+const ASTRO_YAW = -57.1 * Math.PI / 180;
 const HEAD_LOOK = 0.5; // float pose: turn the head this fraction of the way from where it points toward the camera
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -165,7 +170,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
       if (st !== s) return;
       s.rail.hidden = false;      // still at opacity 0: the first frame is drawn before it fades in
-      readProgress(s); s.p = s.pt;
+      readProgress(s);
       draw(s, 0);
       await frame();
       if (st !== s) return;
@@ -173,7 +178,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.scrollDirty = true; kick(s);
       if (DEV) {
         window.__astro = { s, THREE, draw: (t) => draw(s, t) };
-        import('./astro-tuner.js').then((m) => m.default({ s, THREE, pose, setYaw: (r) => setYaw(s, r), setHeadLook: (f) => setHeadLook(s, f), kick: () => { s.dirty = true; kick(s); } }));
+        import('./astro-tuner.js').then((m) => m.default({ s, THREE, pose, T_END, setYaw: (r) => setYaw(s, r), setHeadLook: (f) => setHeadLook(s, f), kick: () => { s.dirty = true; kick(s); } }));
       }
     } catch (e) {
       // WebGL or the model failed: show nothing, log nothing.
@@ -269,7 +274,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
 
     // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open 110 deg, its glowing
-    // face toward the astronaut and its back to the reader. Fades and scales in near the end of the scroll.
+    // face toward the astronaut and its back to the reader. Drifts in during the sequence (see T_DRIFT).
     // It starts in the scene (drifting in, closed) and joins the hip bone when caught. Laptop units: 1 = its width.
     const LP = SE.laptop, grey = new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.55, metalness: 0.3 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0 });
@@ -331,12 +336,12 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       headHover: new THREE.Quaternion().fromArray(SE.headHover || SE.headUp), chest, chestRest: chest ? chest.quaternion.clone() : null,
       breathAxis: new THREE.Vector3().fromArray(SE.breathAxis || [1, 0, 0]).normalize(), boxes: pose.boxes, renderer, scene, camera,
       hip: bones.Hip81, neck: bones.neck41, pack: bones.bagPack76, clav: [bones.L_Clevicle9, bones.R_Clevicle43], lap, hands, hinge, lapScreen, glow,
-      tipWarn: 0, tipMin: Infinity, lidTipMin: Infinity,
+      tipWarn: 0, tipMin: Infinity, lidTipMin: Infinity, keyTargets: SE.keyTargets || null,
       astro, astroPos: astro.position.clone(), shift: new THREE.Vector3().fromArray(SE.rootShift).multiplyScalar(0.5), tilt, tumble, model,
       posed, byName, waveTracks, waveFps: wave.fps, waveDur: wave.duration_s, laptop,
       sun, sunDir: tvOff.clone().normalize(), yaw: 0, worldPerFramePx, frameH: fr[3], bobAmp: 0,
       rail, link, canvas, gl, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, listeners: [],
-      p: 0, pt: 0, pOverride: null, scrollDirty: true, shown: false, classIn: false, anchor: 0, above: false, restart: true, waveT0: 0,
+      seq: 0, lastNow: 0, pOverride: null, scrollDirty: true, shown: false, classIn: false, handMax: { L: 0, R: 0 }, handLog: 0,
       hovering: false, hw: 0, lift: -1, nextLift: 9 + Math.random() * 3,
       tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, textures: [...textures], dirty: true, last: 0, loop: null };
     // breathing turns the chest; the clavicles turn back by the same amount, so the arms (and hands on the keys) stay put
@@ -381,46 +386,38 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     s.dirty = true;
   }
 
-  // One layout read per frame at most, and only after a scroll or resize. Shown only while the whole body is on screen
-  // (EDGE px margin). Appearing from below (scrolling down) restarts p at 0, so the greeting plays from the start; appearing
-  // from above (scrolling back up from further down the page) comes in at p = 1, so the way back up plays it in reverse.
-  // Scrolling back up until the boots leave the bottom edge hides it again, and the greeting replays next time.
+  // One layout read per frame at most, and only after a scroll or resize. Triggered once the top of Experience is within
+  // TRIGGER of the viewport's top: the sequence starts from 0. Scrolled back up below that line: hidden and reset.
+  // Scrolling on past Experience changes nothing (the sequence finishes while it is on screen).
   function readProgress(s) {
-    const vh = window.innerHeight || 1, y = window.scrollY, r = s.canvas.getBoundingClientRect();
-    const b = s.boxes[s.shown && s.p >= 0.5 ? 'seated' : 'float'];
-    const top = r.top + b[1] * r.height, bottom = r.top + b[3] * r.height;
-    const above = top < EDGE, below = bottom > vh - EDGE;
-    if (!s.shown) {
-      if (above || below || r.width === 0) { s.above = above; return; }
-      s.shown = true; s.restart = true;
-      const p0 = reduce || s.above ? 1 : 0;
-      s.anchor = y - p0 * vh * P_SPAN; s.p = s.pt = p0;
-    } else if (below && y < s.anchor + 1) { s.shown = false; s.above = false; return; }
-    s.pt = reduce ? 1 : clamp01((y - s.anchor) / (vh * P_SPAN));
+    const vh = window.innerHeight || 1, top = section.getBoundingClientRect().top;
+    if (!s.shown) { if (top <= TRIGGER * vh && s.canvas.getBoundingClientRect().width) { s.shown = true; s.seq = 0; s.dirty = true; } }
+    else if (top > TRIGGER * vh + UNTRIGGER_PX) s.shown = false;
   }
 
   const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qk = [0, 0, 0, 1];
   const TAU = Math.PI * 2, D2R = Math.PI / 180;
 
-  // Pose for time t (seconds since load) and the smoothed progress s.p. Everything is a function of p (and t for the idle
-  // motions), so scrolling back up plays it all in reverse, the wave included. Reduced motion: seated, still.
+  // Pose for time t (seconds since load, for the idle motions) and sequence time q (seconds since the trigger).
+  // Reduced motion: straight to the settled pose, laptop open, still.
   function draw(s, t) {
-    const p = s.pOverride != null ? s.pOverride : reduce ? 1 : s.p;
+    const q = s.pOverride != null ? s.pOverride * T_END : reduce ? T_END : s.seq;
     const k = reduce ? 0 : smooth(0, 2.5, t);       // idle eases in from the exact pose
-    const e = smooth(P_SEAT[0], P_SEAT[1], p);      // float -> relaxed seated, ease in-out
-    const settled = reduce ? 0 : smooth(0.9, 1, p); // seated idle: typing, breathing, head lifts
+    const e = smooth(T_SEAT[0], T_SEAT[1], q);      // float -> seated, ease in-out
+    const settled = reduce ? 0 : smooth(T_SETTLED[0], T_SETTLED[1], q); // seated idle: typing, breathing, head lifts
     const drift = k * (1 - 0.85 * e);
 
-    // The greeting: Celestial Journey's wave clip from the moment it appeared, fading out (the arm coming down) over P_WAVE.
-    const WD = s.waveDur;
-    const waveW = reduce ? 0 : 1 - smooth(P_WAVE[0], P_WAVE[1], p);
-    const waveT = ((t - s.waveT0) % WD + WD) % WD;
+    // The greeting: Celestial Journey's wave clip from its start at 0.4 s, sped up a little so 0.4-3.0 s holds 1.5 cycles,
+    // easing in, then out (the arm coming down).
+    const WD = s.waveDur, rate = WAVE_CYCLES * WD / (T_WAVE_FULL[1] - T_WAVE_FULL[0]);
+    const waveW = reduce ? 0 : smooth(T_WAVE_IN[0], T_WAVE_IN[1], q) * (1 - smooth(T_WAVE_OUT[0], T_WAVE_OUT[1], q));
+    const waveT = ((Math.max(0, q - T_WAVE_FULL[0]) * rate) % WD + WD) % WD;
 
-    // Hover, once seated: the head lifts and turns toward the reader and holds; typing pauses.
-    const hoverOn = s.hovering && p >= 0.98 && !reduce ? 1 : 0;
+    // Hover, once settled: the head lifts and turns toward the reader and holds; typing pauses. No wave.
+    const hoverOn = s.hovering && q >= T_SETTLE[1] && !reduce ? 1 : 0;
     s.hw += (hoverOn - s.hw) * HOVER_EASE; if (Math.abs(hoverOn - s.hw) < 0.002) s.hw = hoverOn;
     s.hwBusy = s.hw !== hoverOn;
-    const hw = s.hw * settled, typing = (reduce ? 0 : smooth(P_TYPE[0], P_TYPE[1], p)) * (1 - s.hw);
+    const hw = s.hw * settled, typing = (reduce ? 0 : smooth(T_TYPE[0], T_TYPE[1], q)) * (1 - s.hw);
 
     // Head lift toward the reader every 8-12 s, ease in-out over LIFT_S, once seated (not while hovering).
     let liftW = 0;
@@ -490,38 +487,37 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.cx += (s.tx - s.cx) * 0.05; s.cy += (s.ty - s.cy) * 0.05;
       s.tilt.rotation.set(s.cy * 0.06, s.cx * 0.12, 0);
     }
-    laptopAndHands(s, reduce ? 1 : p, t);
+    laptopAndHands(s, q, t);
     s.renderer.render(s.scene, s.camera);
-    if (DEV && s.laptop.visible) checkTips(s, p);
-    s.waving = waveW > 0.001;
+    if (DEV && s.laptop.visible) { checkTips(s, q); if (q >= T_SETTLE[1]) checkHands(s, q); }
   }
 
-  // Laptop and hands, after the body is posed and the root placed. Everything is a function of p (the drift's bob also of
-  // t, fading to nothing at the catch), so scrolling back up plays it in reverse.
+  // Laptop and hands, after the body is posed and the root placed. A function of sequence time q (the drift's bob also of
+  // t, fading to nothing at the catch).
   const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
   const _cp = new THREE.Vector3(), _cq = new THREE.Quaternion(), _cs = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
   const _U = new THREE.Vector3(), _F = new THREE.Vector3(), _S = new THREE.Vector3(), _pole = new THREE.Vector3(), _T = new THREE.Vector3();
   const _Pf = new THREE.Vector3(), _Pg = new THREE.Vector3(), _Qf = new THREE.Quaternion(), _Qg = new THREE.Quaternion();
   const _D = new THREE.Vector3(), _X = new THREE.Vector3(), _O = new THREE.Vector3(), _A = new THREE.Vector3(), _D2 = new THREE.Vector3(), _X2 = new THREE.Vector3(), _O2 = new THREE.Vector3(), _A2 = new THREE.Vector3();
-  function laptopAndHands(s, p, t) {
+  function laptopAndHands(s, q, t) {
     const lap = s.laptop, L = s.lap;
-    lap.visible = p >= P_DRIFT[0];
-    if (!lap.visible) return;
-    const lidU = clamp01((p - P_OPEN[0]) / (P_OPEN[1] - P_OPEN[0])), lid = LID_DEG * (1 - (1 - lidU) * (1 - lidU)); // ease-out
+    lap.visible = q >= T_DRIFT[0];
+    if (!lap.visible) { if (lap.parent !== s.scene) s.scene.attach(lap); return; }
+    const lidU = clamp01((q - T_OPEN[0]) / (T_OPEN[1] - T_OPEN[0])), lid = LID_DEG * (1 - (1 - lidU) * (1 - lidU)); // ease-out
     s.hinge.rotation.x = (lid - 90) * D2R;
     s.glow.emissiveIntensity = 0.35 * smooth(40, 60, lid); // the screen lights up as the lid passes 45 deg
-    const wIK = smooth(P_REACH[0], P_REACH[1], p), settle = smooth(P_SETTLE[0], P_SETTLE[1], p);
-    if (p >= P_DRIFT[1]) {
+    const wIK = smooth(T_REACH[0], T_REACH[1], q), wL = smooth(T_REACH_L[0], T_REACH_L[1], q), settle = smooth(T_SETTLE[0], T_SETTLE[1], q);
+    if (q >= T_DRIFT[1]) {
       // caught: part of the body from here on, easing from the catch onto the lap
       if (lap.parent !== s.hip) { s.scene.updateMatrixWorld(); s.hip.attach(lap); }
-      const u = smooth(P_CATCH[0], P_CATCH[1], p);
+      const u = smooth(T_CATCH[0], T_CATCH[1], q);
       lap.position.lerpVectors(L.catchPos, L.lapPos, u); lap.quaternion.slerpQuaternions(L.catchQ, L.lapQ, u); lap.scale.setScalar(L.sc);
     } else {
       if (lap.parent !== s.scene) { s.scene.updateMatrixWorld(); s.scene.attach(lap); }
       s.scene.updateMatrixWorld();
       // where it will be caught, in the scene (follows the body, so it arrives exactly there)
       _m.compose(L.catchPos, L.catchQ, _cs.setScalar(L.sc)).premultiply(s.hip.matrixWorld).decompose(_cp, _cq, _cs);
-      const u = smooth(P_DRIFT[0], P_DRIFT[1], p), w = _cs.x;
+      const u = smooth(T_DRIFT[0], T_DRIFT[1], q), w = _cs.x;
       // start: just past the canvas's right edge, a little above the catch
       _v.copy(_cp).project(s.camera); _v.x = 1; _v.y += 0.1; _v.unproject(s.camera);
       _v.add(_v2.setFromMatrixColumn(s.camera.matrixWorld, 0).multiplyScalar(0.62 * w));
@@ -536,8 +532,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
     if (wIK > 0 && settle < 1) {
       s.scene.updateMatrixWorld();
-      grip(s, s.hands[0], wIK, 0, settle);
-      grip(s, s.hands[1], wIK, smooth(P_LIDGRIP[0], P_LIDGRIP[1], p), settle); // the right hand moves up to the lid to lift it
+      grip(s, s.hands[0], wL, 0, settle);
+      grip(s, s.hands[1], wIK, smooth(T_LIDGRIP[0], T_LIDGRIP[1], q), settle); // the right hand moves up to the lid to lift it
     }
   }
 
@@ -545,7 +541,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   // fingers pointing toward the hinge, pinky down; fingertips GRIP_CLEAR outside the side. Two-bone IK for the arm, then the
   // wrist aimed and rolled, then the target nudged so the fingertips clear; blended over the posed arm by w.
   // Settling onto the keys (settle 0-1): the wrist travels from the grip to its place in the seated pose along an arc that
-  // lifts up and back toward the astronaut (clear of the base and the lid), turning from one orientation to the other.
+  // lifts up and back toward the astronaut (clear of the base and the lid), moving back before it moves across (so it
+  // leaves the lid's side without passing through its edge), turning from one orientation to the other.
   function grip(s, h, w, toLid, settle) {
     const sd = h.sd;
     h.fk[0].copy(h.arm.quaternion); h.fk[1].copy(h.el.quaternion); h.fk[2].copy(h.wr.quaternion);
@@ -577,7 +574,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       // reaching for it: from the posed wrist to the grip along an arc that comes in from outside the laptop's side
       _Pg.setFromMatrixPosition(h.wr.matrixWorld); h.wr.getWorldQuaternion(_Qg);
       const unit = _v.setFromMatrixColumn(s.laptop.matrixWorld, 0).length(), arc = Math.sin(Math.PI * w) * unit;
-      _T.lerpVectors(_Pf, _Pg, w).addScaledVector(_O, 0.3 * arc).addScaledVector(_v.set(0, 1, 0).transformDirection(s.laptop.matrixWorld), 0.08 * arc);
+      _T.lerpVectors(_Pf, _Pg, w).addScaledVector(_O, 0.5 * unit * smooth(0, 0.3, w) * (1 - smooth(0.6, 1, w))).addScaledVector(_v.set(0, 1, 0).transformDirection(s.laptop.matrixWorld), 0.2 * arc); // out early (from under it), then in
       twoBone(h.arm, h.el, h.wr, _T, _pole);
       h.wr.parent.getWorldQuaternion(_qc).invert(); h.wr.quaternion.copy(_qc.multiply(_Qf.slerp(_Qg, w))); h.wr.updateMatrixWorld(true);
       h.ik[0].copy(h.arm.quaternion); h.ik[1].copy(h.el.quaternion); h.ik[2].copy(h.wr.quaternion);
@@ -586,7 +583,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     } else if (settle > 0) {
       _Pg.setFromMatrixPosition(h.wr.matrixWorld); h.wr.getWorldQuaternion(_Qg);
       const lm = s.laptop.matrixWorld, unit = _v.setFromMatrixColumn(lm, 0).length(), arc = Math.sin(Math.PI * settle) * unit;
-      _T.lerpVectors(_Pg, _Pf, settle).addScaledVector(_v.set(0, 1, 0).transformDirection(lm), 0.22 * arc).addScaledVector(_v2.set(0, 0, -1).transformDirection(lm), 0.3 * arc);
+      _T.lerpVectors(_Pg, _Pf, smooth(0.2, 1, settle)).addScaledVector(_v.set(0, 1, 0).transformDirection(lm), 0.32 * arc).addScaledVector(_v2.set(0, 0, -1).transformDirection(lm), 0.3 * arc);
       twoBone(h.arm, h.el, h.wr, _T, _pole);
       h.wr.parent.getWorldQuaternion(_qc).invert(); h.wr.quaternion.copy(_qc.multiply(_Qg.slerp(_Qf, settle))); h.wr.updateMatrixWorld(true);
       h.ik[0].copy(h.arm.quaternion); h.ik[1].copy(h.el.quaternion); h.ik[2].copy(h.wr.quaternion);
@@ -628,7 +625,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   }
 
   // Dev (?pose=1): every fingertip against the keyboard plane (where it is over the keyboard) and the lid; warns below 0.
-  function checkTips(s, p) {
+  function checkTips(s, p) { // (p: sequence time, s)
     const L = s.lap; _mi.copy(s.laptop.matrixWorld).invert(); _m.copy(s.lapScreen.matrixWorld).invert();
     const sc = s.laptop.getWorldScale(_cs).x;
     for (const h of s.hands) for (let i = 0; i < 5; i++) {
@@ -638,37 +635,54 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (Math.abs(_v2.x) <= 0.5 && Math.abs(_v2.z) <= 0.34 && _v2.y > -L.TH / 2) {
         const d = (_v2.y - L.TH / 2) * sc;
         if (d < s.tipMin) s.tipMin = d;
-        if (d < 0) { s.tipWarn++; console.warn('[astro] fingertip below the keyboard: ' + h.side + i + ' ' + (d * 75).toFixed(2) + ' cm at p ' + p.toFixed(3)); }
+        if (d < 0) { s.tipWarn++; console.warn('[astro] fingertip below the keyboard: ' + h.side + i + ' ' + (d * 75).toFixed(2) + ' cm at ' + p.toFixed(3) + ' s'); }
       }
       _v2.copy(_v).applyMatrix4(_m);
       if (Math.abs(_v2.x) <= 0.5 && Math.abs(_v2.y) <= 0.32) {
         const d = (Math.abs(_v2.z) - L.LT / 2) * sc;
         if (d < s.lidTipMin) s.lidTipMin = d;
-        if (d < 0) { s.tipWarn++; console.warn('[astro] fingertip inside the lid: ' + h.side + i + ' ' + (d * 75).toFixed(2) + ' cm at p ' + p.toFixed(3) + ', lid ' + (s.hinge.rotation.x / D2R + 90).toFixed(0) + ' deg'); }
+        if (d < 0) { s.tipWarn++; console.warn('[astro] fingertip inside the lid: ' + h.side + i + ' ' + (d * 75).toFixed(2) + ' cm at ' + p.toFixed(3) + ' s' + ', lid ' + (s.hinge.rotation.x / D2R + 90).toFixed(0) + ' deg'); }
       }
     }
+  }
+
+  // Dev (?pose=1), once settled: each hand's distance from its keyboard target (the four fingertips' centre against
+  // pose.seated.keyTargets, laptop space). Logged every 2 s; a warning when a hand is more than HAND_WARN_CM off.
+  const _kt = new THREE.Vector3(), _hc = new THREE.Vector3();
+  function checkHands(s, q) {
+    const out = [];
+    for (const h of s.hands) {
+      const kt = s.keyTargets && s.keyTargets[h.side]; if (!kt) continue;
+      _hc.set(0, 0, 0); for (let i = 1; i < 5; i++) _hc.add(tip(h.tips[i][0], h.tips[i][1], _v)); _hc.multiplyScalar(0.25);
+      const cm = _hc.distanceTo(_kt.fromArray(kt).applyMatrix4(s.laptop.matrixWorld)) * 75;
+      s.handMax[h.side] = Math.max(s.handMax[h.side], cm); out.push(h.side + ' ' + cm.toFixed(2) + ' cm');
+      if (cm > HAND_WARN_CM) console.warn('[astro] hand off its keyboard target: ' + h.side + ' ' + cm.toFixed(2) + ' cm at ' + q.toFixed(2) + ' s');
+    }
+    const now = performance.now();
+    if (now - s.handLog > 2000) { s.handLog = now; console.log('[astro] hands to keyboard targets: ' + out.join(', ')); }
   }
 
   const idle = () => new Promise((r) => (window.requestIdleCallback ? window.requestIdleCallback(r, { timeout: 500 }) : setTimeout(r, 16)));
   const frame = () => new Promise((r) => requestAnimationFrame(r));
 
-  // Render on demand. While anything is changing (scroll progress catching up, a wave, a head lift, the idle easing in, the
+  // Render on demand. While anything is changing (the sequence playing, a head lift, the idle easing in, the
   // cursor tilt) every frame is drawn; once settled only slow motions are left (bob, drift, typing), so it drops to 30 fps.
   // Off screen or in a hidden tab the loop stops entirely. Under reduced motion: one frame per change.
   function kick(s) {
     if (s.raf || !s.visible || document.hidden || st !== s) return;
+    s.lastNow = 0; // the sequence clock does not count the time it was stopped
     if (!s.loop) s.loop = (now) => {
       s.raf = 0;
       if (st !== s || !s.visible || document.hidden) return;
       if (s.scrollDirty) { s.scrollDirty = false; readProgress(s); }
-      // Hidden (not fully on screen): nothing runs; the last frame stays on the canvas while it fades out.
-      if (!s.shown && s.pOverride == null) { showClass(s, false); return; } // (the dev tuner's scrub still draws)
+      // Not triggered (or reset): nothing runs; the last frame stays on the canvas while it fades out.
+      if (!s.shown && s.pOverride == null) { showClass(s, false); s.lastNow = 0; return; } // (the dev tuner's scrub still draws)
       const t = (now - s.t0) / 1000;
-      if (s.restart) { s.restart = false; s.waveT0 = t; s.dirty = true; }
       if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } showClass(s, true); return; }
-      const moving = Math.abs(s.pt - s.p) > 0.0005;
-      s.p = moving ? s.p + (s.pt - s.p) * P_EASE : s.pt;
-      const busy = moving || s.dirty || s.pMoved || s.waving || s.lift >= 0 || s.hwBusy || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
+      // the sequence clock: only while frames are drawn (a stalled frame counts as at most 50 ms)
+      if (s.shown) s.seq += s.lastNow ? Math.min(0.05, (now - s.lastNow) / 1000) : 0;
+      s.lastNow = now;
+      const busy = s.seq < T_END || s.dirty || s.pMoved || s.lift >= 0 || s.hwBusy || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
       if (busy || now - s.last >= 30) { s.last = now; s.dirty = false; draw(s, t); }
       showClass(s, true); // after the first frame at the new p is on the canvas
       s.raf = requestAnimationFrame(s.loop);

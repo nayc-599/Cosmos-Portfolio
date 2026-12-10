@@ -1,7 +1,7 @@
 /* Pose tuner for the Experience astronaut. Dev only: astronaut.js imports this module only when the URL has ?pose=1.
-   Sliders for the facing (ASTRO_YAW), the float head look, every bone of the seated pose, and a scrub for the scroll
-   progress. The wave is Celestial Journey's own clip (astronaut-wave.json), so it has no sliders. "Copy JSON" copies the result, ready to paste into assets/models/astronaut-pose.json. */
-export default function tuner({ s, THREE, setYaw, setHeadLook, kick }) {
+   Sliders for the facing (ASTRO_YAW), the float head look, every bone of the seated pose, and a scrub for the timed
+   sequence. The wave is Celestial Journey's own clip (astronaut-wave.json), so it has no sliders. "Copy JSON" copies the result, ready to paste into assets/models/astronaut-pose.json. */
+export default function tuner({ s, THREE, setYaw, setHeadLook, kick, T_END }) {
   const D = Math.PI / 180, r5 = (a) => a.map((x) => +x.toFixed(5));
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;width:300px;max-height:80vh;overflow:auto;padding:10px 12px;' +
@@ -21,10 +21,10 @@ export default function tuner({ s, THREE, setYaw, setHeadLook, kick }) {
   const group = (title, open) => { const d = document.createElement('details'); d.open = !!open; d.innerHTML = '<summary style="cursor:pointer;margin-top:6px">' + title + '</summary>'; box.appendChild(d); return d; };
 
   // Progress
-  const g0 = group('Scroll progress', true);
+  const g0 = group('Sequence (0-1 of ' + T_END + ' s)', true);
   const follow = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
-  const fl = document.createElement('label'); fl.append(follow, ' follow the page scroll'); g0.appendChild(fl);
-  const scrub = row(g0, 'p', 0, 1, 0.001, s.p, (v) => { follow.checked = false; s.pOverride = v; });
+  const fl = document.createElement('label'); fl.append(follow, ' follow the timer'); g0.appendChild(fl);
+  const scrub = row(g0, 'time', 0, 1, 0.001, Math.min(1, s.seq / T_END), (v) => { follow.checked = false; s.pOverride = v; });
   follow.addEventListener('change', () => { s.pOverride = follow.checked ? null : +scrub.value; kick(); });
 
   // Facing and head look
