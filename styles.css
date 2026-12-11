@@ -244,6 +244,9 @@ main { position: relative; z-index: 2; max-width: 1200px; margin: 0 auto; paddin
 .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .star-btn { position: absolute; width: 44px; height: 44px; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; }
 .star-btn span { border-radius: 50%; transition: all 350ms ease; }
+.is-live .star-btn span { transition: none; } /* follows the scroll every frame (main.js paintChart) */
+.cv-link[hidden] { display: none; }
+.header-cv.cv-link[hidden] { display: inline; visibility: hidden; } /* keeps its space: the nav stays centred where it was */
 .chart-label { position: absolute; white-space: nowrap; pointer-events: none; }
 .chart-label .name-line { font-size: 13px; font-weight: 500; color: var(--ink); }
 .chart-label .meta { margin-top: 2px; }

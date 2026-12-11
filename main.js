@@ -35,6 +35,11 @@
   ];
   const N = PROJECTS.length;
 
+  // CV links stay hidden (index.html) until the PDF is actually there
+  const cvLinks = Array.from(document.querySelectorAll('.cv-link'));
+  if (cvLinks.length && window.fetch) fetch(cvLinks[0].getAttribute('href'), { method: 'HEAD' })
+    .then((r) => { if (r.ok && !/text\/html/.test(r.headers.get('content-type') || '')) cvLinks.forEach((a) => { a.hidden = false; }); }).catch(() => {});
+
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const live = !reduce;
   const page = $('#page');
@@ -137,21 +142,55 @@
     chart.appendChild(b);
     return b;
   });
-  const pathTo = (tEnd) => { const pts = []; for (let k = 0; k <= 60; k++) { const q = arc((k / 60) * tEnd); pts.push((q.x * 10).toFixed(1) + ',' + q.y.toFixed(1)); } return pts.join(' '); };
-  $('#path-all').setAttribute('points', pathTo(1));
   const label = $('#chart-label');
+  // The lit line: the whole arc, laid out in the chart's own pixels (the SVG's viewBox is set to its size on layout, so
+  // getTotalLength() is in screen pixels, the units the non-scaling stroke's dashes use), revealed by a dash up to the
+  // carousel's continuous position (pos, the same value that turns the ring): it grows and shrinks with the scroll.
+  const pathLit = $('#path-lit'), chartSvg = $('svg', chart), ARC_K = 120;
+  let litLen = 0, litCum = null, chartW = 0;
+  function layoutChart() {
+    const W = chart.clientWidth || 1000, H = chart.clientHeight || 160;
+    if (W === chartW && litCum) return;
+    chartW = W;
+    chartSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    const pts = []; litCum = new Float64Array(ARC_K + 1);
+    let px = 0, py = 0;
+    for (let k = 0; k <= ARC_K; k++) {
+      const q = arc(k / ARC_K), x = q.x / 100 * W, y = q.y;
+      if (k) litCum[k] = litCum[k - 1] + Math.hypot(x - px, y - py);
+      px = x; py = y; pts.push(x.toFixed(2) + ',' + y.toFixed(2));
+    }
+    $('#path-all').setAttribute('points', pts.join(' '));
+    pathLit.setAttribute('points', pts.join(' '));
+    litLen = pathLit.getTotalLength();
+    pathLit.style.strokeDasharray = litLen.toFixed(2) + ' ' + litLen.toFixed(2);
+  }
+  const lenAt = (t) => { const f = Math.max(0, Math.min(1, t)) * ARC_K, k = Math.floor(f); return k >= ARC_K ? litCum[ARC_K] : litCum[k] + (litCum[k + 1] - litCum[k]) * (f - k); };
+  const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const LIGHT_IN = 0.04; // a star lights over the last 4% of the line's length before it
 
+  // From pos: the line's tip, each star lighting as the tip reaches it, the active highlight following the nearest project.
+  // (Reduced motion: pos only takes whole values, so the line jumps from project to project.) The label changes with idx,
+  // at the halfway point between stars.
   function paintChart() {
+    if (!litCum) layoutChart();
+    const p = Math.max(0, Math.min(N - 1, pos)), tip = lenAt(p / (N - 1));
+    pathLit.style.strokeDashoffset = (litLen - tip).toFixed(2);
     stars.forEach((b, i) => {
-      const on = i === idx, hv = i === hover, past = i < idx;
-      const d = on ? 12 : (hv ? SIZES[i] + 2 : SIZES[i]);
+      const li = lenAt(i / (N - 1));
+      const lit = i === 0 ? 1 : ease((tip - li) / (LIGHT_IN * litLen) + 1); // 0 until 4% before it, 1 once the tip is there
+      const act = ease(1 - Math.abs(p - i));                                // 1 on the project, 0 one project away
+      const hv = i === hover ? 1 - act : 0;
+      const d = SIZES[i] + 2 * hv + (12 - SIZES[i] - 2 * hv) * act;
       const s = b.firstChild.style;
-      s.width = s.height = d + 'px';
-      s.background = on ? AMBER : (hv ? '#ECEAE4' : (past ? 'rgba(236,234,228,0.9)' : 'rgba(236,234,228,0.55)'));
-      s.boxShadow = on ? '0 0 0 5px rgba(242,184,102,0.18), 0 0 18px rgba(242,184,102,0.8)' : 'none';
-      b.setAttribute('aria-current', on ? 'true' : 'false');
+      s.width = s.height = d.toFixed(2) + 'px';
+      // fill: dim (0.55) -> lit (0.9) -> hover (solid) -> amber when active
+      const al = Math.min(1, 0.55 + 0.35 * lit + 0.45 * hv + act);
+      s.background = 'rgba(' + Math.round(236 + 6 * act) + ',' + Math.round(234 - 50 * act) + ',' + Math.round(228 - 126 * act) + ',' + al.toFixed(3) + ')';
+      const g = (0.35 * lit * (1 - act)).toFixed(3);
+      s.boxShadow = '0 0 0 5px rgba(242,184,102,' + (0.18 * act).toFixed(3) + '), 0 0 18px rgba(242,184,102,' + (0.8 * act).toFixed(3) + '), 0 0 7px rgba(242,184,102,' + g + ')';
+      b.setAttribute('aria-current', i === idx ? 'true' : 'false');
     });
-    $('#path-lit').setAttribute('points', idx > 0 ? pathTo(idx / (N - 1)) : '');
     const shown = hover >= 0 ? hover : idx;
     const sp = posOf(shown);
     label.style.left = sp.x.toFixed(2) + '%';
@@ -194,6 +233,7 @@
       $('#ring').style.height = ringH + 'px';
       fitPlates(ringH, ringH - 250);
     } else fitPlates($('#ring').clientHeight, 350);
+    chartW = 0; layoutChart(); if (idx >= 0) paintChart(); // the line re-measured at the chart's new size
   }
   // Shrink the image area if the tallest panel's text would otherwise run into the timeline stars below (narrow screens).
   function fitPlates(ringH, want) {
@@ -316,7 +356,7 @@
     tlLine.style.transform = 'scaleY(' + Math.max(0, Math.min(1, (vh * 0.6 - lnR.top) / Math.max(1, lnR.height))).toFixed(3) + ')';
     nodes.forEach((nd, i) => nd.classList.toggle('is-passed', nodeTops[i] < vh * 0.6));
     const np = Math.max(0, Math.min(N - 1, -trTop / step()));
-    if (Math.abs(np - pos) > 0.0005) { pos = np; panels.forEach((el, k) => panelTransform(k)); }
+    if (Math.abs(np - pos) > 0.0005) { pos = np; panels.forEach((el, k) => panelTransform(k)); paintChart(); }
     setIdx(Math.round(pos));
     if (sky && y < vh * 1.5) { sky.st = Math.min(0.45, y * 0.0004); retarget(); kickSky(); }
   }
