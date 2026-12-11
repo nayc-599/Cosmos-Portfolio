@@ -331,7 +331,7 @@
   function initSky() {
     const c = $('#sky3d');
     const ctx = c.getContext && c.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) { $('#skybox').classList.add('is-static'); return; }
     let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const pts = [];
     for (let i = 0; i < 320; i++) {
@@ -378,6 +378,7 @@
     });
     c.addEventListener('pointerleave', () => { if (!sky.drag && sky.hover >= 0) { sky.hover = -1; drawSky(); } });
     drawSky();
+    requestAnimationFrame(() => $('#skybox').classList.add('is-ready')); // fade in once the first frame is on the canvas
   }
   function kickSky() {
     if (!sky || sky.running) return;

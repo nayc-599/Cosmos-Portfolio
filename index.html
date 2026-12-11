@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add("js");setTimeout(function(){var b=document.getElementById("skybox");if(b&&!b.classList.contains("is-3d"))b.classList.add("is-static")},4000)</script>
 <link rel="stylesheet" href="styles.css">
 <script type="importmap">{"imports":{"three":"./vendor/three-0.187.0/three.module.js","three/addons/":"./vendor/three-0.187.0/addons/"}}</script>
 <script src="main.js" defer></script>
@@ -63,7 +64,7 @@
 <figure class="sky-figure">
 <div class="sky-box" id="skybox">
 <canvas id="sky3d" aria-hidden="true"></canvas>
-<svg viewBox="0 0 400 400" font-family="Figtree, sans-serif" aria-label="Constellation of the page's sections">
+<svg class="sky-fallback" viewBox="0 0 400 400" font-family="Figtree, sans-serif" aria-label="Constellation of the page's sections">
 <circle cx="200" cy="200" r="186" fill="none" stroke="rgba(236,234,228,0.14)"></circle>
 <ellipse cx="200" cy="200" rx="186" ry="58" fill="none" stroke="rgba(236,234,228,0.10)" stroke-dasharray="2 5"></ellipse>
 <ellipse cx="200" cy="200" rx="70" ry="186" fill="none" stroke="rgba(236,234,228,0.07)" stroke-dasharray="2 5"></ellipse>
