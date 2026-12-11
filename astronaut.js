@@ -382,11 +382,14 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open LID_DEG, its glowing
     // face toward the astronaut and its back to the reader. Drifts in during the sequence (see T_DRIFT).
     // It starts in the scene (drifting in, closed) and joins the hip bone when caught. Laptop units: 1 = its width.
-    // Near-black (lid a little darker than the base), with a thin lighter edge along the lid's top and sides and the hinge so it
-    // keeps its outline against the dark page.
-    const LP = SE.laptop, base = new THREE.MeshStandardMaterial({ color: 0x3a3d46, roughness: 0.6, metalness: 0 });
-    const lidM = new THREE.MeshStandardMaterial({ color: 0x2a2c33, roughness: 0.6, metalness: 0 });
-    const edge = new THREE.MeshStandardMaterial({ color: 0x5a5d66, roughness: 0.6, metalness: 0 });
+    // Space grey: base and lid back one grey, a touch of metalness only (with no environment map a metallic surface has
+    // nothing to reflect and goes near-black), a slightly lighter edge along the lid's top and sides, the hinge and the base's
+    // front lip so the shape reads against the dark page, and a darker keyboard area so the keys read as recessed. The
+    // screen stays near-black with its warm glow.
+    const LP = SE.laptop, base = new THREE.MeshStandardMaterial({ color: 0x62656c, roughness: 0.45, metalness: 0.15 });
+    const lidM = base;
+    const edge = new THREE.MeshStandardMaterial({ color: 0x8a8d94, roughness: 0.45, metalness: 0.15 });
+    const keysM = new THREE.MeshStandardMaterial({ color: 0x2e3036, roughness: 0.6, metalness: 0 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: 0xf2b866, emissiveIntensity: 0 });
     const laptop = new THREE.Group(), hinge = new THREE.Group();
     // proportions (laptop units, 1 = its width, which pose.seated.laptop.scale sets to 2.0 glove lengths): depth, thickness, lid height
@@ -398,6 +401,9 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const lidEdge = new THREE.Mesh(new THREE.BoxGeometry(1.004, 0.014, LT + 0.004), edge); lidEdge.position.y = LH / 2 - 0.006; lapScreen.add(lidEdge);
     for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.014, LH, LT + 0.004), edge); e.position.x = sx * 0.495; lapScreen.add(e); }
     const hingeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.02), edge); hingeEdge.position.set(0, TH / 2 + 0.002, DEP / 2 - 0.005); laptop.add(hingeEdge);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.004, TH + 0.002, 0.012), edge); lip.position.z = -DEP / 2 + 0.004; laptop.add(lip); // base's front lip
+    // keyboard area: nearly flush with the base's top, from a little behind the middle to just short of the hinge
+    const keys = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.0016, DEP * 0.55), keysM); keys.position.set(0, TH / 2, DEP * 0.16); laptop.add(keys);
     laptop.visible = false;
     scene.add(laptop);
     const lapQ = new THREE.Quaternion().fromArray(LP.quaternion), lapPos = new THREE.Vector3().fromArray(LP.position);
