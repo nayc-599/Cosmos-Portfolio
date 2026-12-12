@@ -122,8 +122,11 @@
   const panels = $$('.panel', panelsEl);
 
   const chart = $('#chart');
-  const arc = (t) => ({ x: 6 + 88 * t, y: 108 - 56 * Math.sin(Math.PI * t) });
-  const posOf = (i) => arc(i / (N - 1));
+  // A flat line at the old arc's midpoint height. The carousel runs newest to oldest, so the timeline is mirrored: oldest on
+  // the left, the first project on the right, and the lit line grows leftward as the carousel advances.
+  const LINE_Y = 52;
+  const line = (t) => ({ x: 94 - 88 * t, y: LINE_Y });
+  const posOf = (i) => line(i / (N - 1));
   const SIZES = [9, 8, 8, 7, 6, 6, 5];
   const stars = PROJECTS.map((p, i) => {
     const b = document.createElement('button');
@@ -143,29 +146,23 @@
     return b;
   });
   const label = $('#chart-label');
-  // The lit line: the whole arc, laid out in the chart's own pixels (the SVG's viewBox is set to its size on layout, so
+  // The lit line: the whole line, laid out in the chart's own pixels (the SVG's viewBox is set to its size on layout, so
   // getTotalLength() is in screen pixels, the units the non-scaling stroke's dashes use), revealed by a dash up to the
   // carousel's continuous position (pos, the same value that turns the ring): it grows and shrinks with the scroll.
-  const pathLit = $('#path-lit'), chartSvg = $('svg', chart), ARC_K = 120;
-  let litLen = 0, litCum = null, chartW = 0;
+  const pathLit = $('#path-lit'), chartSvg = $('svg', chart);
+  let litLen = 0, chartW = 0;
   function layoutChart() {
     const W = chart.clientWidth || 1000, H = chart.clientHeight || 160;
-    if (W === chartW && litCum) return;
+    if (W === chartW && litLen) return;
     chartW = W;
     chartSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    const pts = []; litCum = new Float64Array(ARC_K + 1);
-    let px = 0, py = 0;
-    for (let k = 0; k <= ARC_K; k++) {
-      const q = arc(k / ARC_K), x = q.x / 100 * W, y = q.y;
-      if (k) litCum[k] = litCum[k - 1] + Math.hypot(x - px, y - py);
-      px = x; py = y; pts.push(x.toFixed(2) + ',' + y.toFixed(2));
-    }
-    $('#path-all').setAttribute('points', pts.join(' '));
-    pathLit.setAttribute('points', pts.join(' '));
+    const pts = [0, 1].map((t) => { const q = line(t); return (q.x / 100 * W).toFixed(2) + ',' + q.y; }).join(' ');
+    $('#path-all').setAttribute('points', pts);
+    pathLit.setAttribute('points', pts);
     litLen = pathLit.getTotalLength();
     pathLit.style.strokeDasharray = litLen.toFixed(2) + ' ' + litLen.toFixed(2);
   }
-  const lenAt = (t) => { const f = Math.max(0, Math.min(1, t)) * ARC_K, k = Math.floor(f); return k >= ARC_K ? litCum[ARC_K] : litCum[k] + (litCum[k + 1] - litCum[k]) * (f - k); };
+  const lenAt = (t) => Math.max(0, Math.min(1, t)) * litLen;
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const LIGHT_IN = 0.04; // a star lights over the last 4% of the line's length before it
 
@@ -173,7 +170,7 @@
   // (Reduced motion: pos only takes whole values, so the line jumps from project to project.) The label changes with idx,
   // at the halfway point between stars.
   function paintChart() {
-    if (!litCum) layoutChart();
+    if (!litLen) layoutChart();
     const p = Math.max(0, Math.min(N - 1, pos)), tip = lenAt(p / (N - 1));
     pathLit.style.strokeDashoffset = (litLen - tip).toFixed(2);
     stars.forEach((b, i) => {
