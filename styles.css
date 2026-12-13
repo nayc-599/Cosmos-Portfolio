@@ -250,6 +250,7 @@ main { position: relative; z-index: 2; max-width: 1200px; margin: 0 auto; paddin
 .chart-label { position: absolute; white-space: nowrap; pointer-events: none; }
 .chart-label .name-line { font-size: 13px; font-weight: 500; color: var(--ink); }
 .chart-label .meta { margin-top: 2px; }
+.chart-end { position: absolute; white-space: nowrap; pointer-events: none; }
 
 /* Awards */
 .awards { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 36px; max-width: 760px; }

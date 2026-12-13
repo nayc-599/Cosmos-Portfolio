@@ -122,10 +122,12 @@
   const panels = $$('.panel', panelsEl);
 
   const chart = $('#chart');
-  // A flat line at the old arc's midpoint height. The carousel runs newest to oldest, so the timeline is mirrored: oldest on
-  // the left, the first project on the right, and the lit line grows leftward as the carousel advances.
-  const LINE_Y = 52;
-  const line = (t) => ({ x: 94 - 88 * t, y: LINE_Y });
+  // A flat line in the carousel's order: the first (newest) project on the left, the last on the right, with "Now" and
+  // "Earlier" just outside its ends. The ends are inset at least END_L / END_R px so those two words fit beside the stars.
+  // Positions are in the chart's pixels (set in layoutChart).
+  const LINE_Y = 52, END_L = 56, END_R = 70, END_GAP = 14;
+  let x0 = 0, x1 = 0;
+  const line = (t) => ({ x: x0 + (x1 - x0) * t, y: LINE_Y });
   const posOf = (i) => line(i / (N - 1));
   const SIZES = [9, 8, 8, 7, 6, 6, 5];
   const stars = PROJECTS.map((p, i) => {
@@ -133,9 +135,7 @@
     b.type = 'button';
     b.className = 'star-btn';
     b.setAttribute('aria-label', 'Show ' + p.title + ', ' + p.date);
-    const pt = posOf(i);
-    b.style.left = pt.x.toFixed(2) + '%';
-    b.style.top = pt.y.toFixed(1) + 'px';
+    b.style.top = LINE_Y + 'px';
     b.appendChild(document.createElement('span'));
     b.addEventListener('click', () => go(i));
     b.addEventListener('mouseenter', () => { hover = i; paintChart(); });
@@ -146,6 +146,15 @@
     return b;
   });
   const label = $('#chart-label');
+  const ends = ['Now', 'Earlier'].map((t) => {
+    const el = document.createElement('span');
+    el.className = 'meta chart-end';
+    el.setAttribute('aria-hidden', 'true');
+    el.textContent = t;
+    el.style.top = LINE_Y + 'px';
+    chart.appendChild(el);
+    return el;
+  });
   // The lit line: the whole line, laid out in the chart's own pixels (the SVG's viewBox is set to its size on layout, so
   // getTotalLength() is in screen pixels, the units the non-scaling stroke's dashes use), revealed by a dash up to the
   // carousel's continuous position (pos, the same value that turns the ring): it grows and shrinks with the scroll.
@@ -156,11 +165,20 @@
     if (W === chartW && litLen) return;
     chartW = W;
     chartSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    const pts = [0, 1].map((t) => { const q = line(t); return (q.x / 100 * W).toFixed(2) + ',' + q.y; }).join(' ');
+    x0 = Math.max(0.06 * W, END_L); x1 = W - Math.max(0.06 * W, END_R);
+    stars.forEach((b, i) => { b.style.left = posOf(i).x.toFixed(2) + 'px'; });
+    ends[0].style.left = (x0 - END_GAP) + 'px'; ends[0].style.transform = 'translate(-100%, -50%)';
+    ends[1].style.left = (x1 + END_GAP) + 'px'; ends[1].style.transform = 'translate(0, -50%)';
+    const pts = [0, 1].map((t) => { const q = line(t); return q.x.toFixed(2) + ',' + q.y; }).join(' ');
     $('#path-all').setAttribute('points', pts);
     pathLit.setAttribute('points', pts);
     litLen = pathLit.getTotalLength();
     pathLit.style.strokeDasharray = litLen.toFixed(2) + ' ' + litLen.toFixed(2);
+    paintLine(); // the dash needs its offset straight away, or the whole line would show lit until the first paint
+  }
+  function paintLine() {
+    const p = Math.max(0, Math.min(N - 1, pos));
+    pathLit.style.strokeDashoffset = (litLen - lenAt(p / (N - 1))).toFixed(2);
   }
   const lenAt = (t) => Math.max(0, Math.min(1, t)) * litLen;
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -172,7 +190,7 @@
   function paintChart() {
     if (!litLen) layoutChart();
     const p = Math.max(0, Math.min(N - 1, pos)), tip = lenAt(p / (N - 1));
-    pathLit.style.strokeDashoffset = (litLen - tip).toFixed(2);
+    paintLine();
     stars.forEach((b, i) => {
       const li = lenAt(i / (N - 1));
       const lit = i === 0 ? 1 : ease((tip - li) / (LIGHT_IN * litLen) + 1); // 0 until 4% before it, 1 once the tip is there
@@ -190,11 +208,13 @@
     });
     const shown = hover >= 0 ? hover : idx;
     const sp = posOf(shown);
-    label.style.left = sp.x.toFixed(2) + '%';
-    label.style.top = (sp.y + 20).toFixed(1) + 'px';
-    label.style.transform = 'translateX(' + (sp.x > 84 ? -100 : (sp.x < 14 ? 0 : -50)) + '%)';
     label.children[0].textContent = PROJECTS[shown].title;
     label.children[1].textContent = PROJECTS[shown].sub;
+    // Under its star: from the first star rightward, to the last star leftward (clear of "Now" and "Earlier"), centred
+    // between them, and always inside the chart.
+    const lw = label.offsetWidth, k = shown === 0 ? 0 : (shown === N - 1 ? 1 : 0.5);
+    label.style.left = Math.max(0, Math.min(chartW - lw, sp.x - k * lw)).toFixed(2) + 'px';
+    label.style.top = (sp.y + 20).toFixed(1) + 'px';
   }
 
   function panelTransform(i) {
