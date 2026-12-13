@@ -294,7 +294,8 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 .skills > div { display: grid; grid-template-columns: minmax(0, clamp(110px, 30%, 170px)) minmax(0, 1fr); gap: 4px 24px; padding: 8px 0; }
 .skills dt { font-size: 18px; font-weight: 500; color: var(--muted); transition: color 300ms; }
 .skills > div.is-on dt { color: var(--amber); }
-.orbit-box { position: relative; width: 300px; max-width: 100%; aspect-ratio: 1 / 1; }
+.row > .orbit-side { flex: 0 0 auto; }
+.orbit-box { position: relative; width: clamp(280px, 22vw, 400px); max-width: 100%; aspect-ratio: 1; }
 .orbit-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 /* Divider and contact */
