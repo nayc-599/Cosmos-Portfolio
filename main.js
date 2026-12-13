@@ -35,13 +35,38 @@
   ];
   const N = PROJECTS.length;
 
-  // CV links stay hidden (index.html) until the PDF is actually there
+  // CV links stay hidden (index.html) until assets/cv.json says the PDF is there: {"available": true}
   const cvLinks = Array.from(document.querySelectorAll('.cv-link'));
-  if (cvLinks.length && window.fetch) fetch(cvLinks[0].getAttribute('href'), { method: 'HEAD' })
-    .then((r) => { if (r.ok && !/text\/html/.test(r.headers.get('content-type') || '')) cvLinks.forEach((a) => { a.hidden = false; }); }).catch(() => {});
+  if (cvLinks.length && window.fetch) fetch('assets/cv.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j && j.available === true) cvLinks.forEach((a) => { a.hidden = false; }); }).catch(() => {});
+
+  // Phone menu (the header nav is hidden under 861px): opens over the page, which stops scrolling behind it; focus moves to
+  // the first link and comes back to the button on close (button, Escape, a link, or the window growing past 860px).
+  const menuBtn = $('#menu-btn'), menu = $('#menu');
+  function setMenu(open) {
+    if (!menuBtn || open === menu.classList.contains('is-open')) return;
+    menu.classList.toggle('is-open', open);
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menuBtn.textContent = open ? 'Close' : 'Menu';
+    document.documentElement.classList.toggle('menu-open', open);
+    $$('main, .site-footer, .brand').forEach((el) => { el.inert = open; });
+    if (open) $('a', menu).focus({ preventScroll: true }); else menuBtn.focus({ preventScroll: true });
+  }
+  if (menuBtn) {
+    menuBtn.addEventListener('click', () => setMenu(!menu.classList.contains('is-open')));
+    // A link: close, let the page go to the section, then put focus back on the button (the jump itself takes focus).
+    menu.addEventListener('click', (e) => { if (e.target.closest('a')) { setMenu(false); requestAnimationFrame(() => menuBtn.focus({ preventScroll: true })); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.classList.contains('is-open')) setMenu(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 860) setMenu(false); });
+  }
 
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const live = !reduce;
+  // The carousel pins (scroll turns it) only where motion is fine and the screen is tall enough for a panel and the line;
+  // on short screens (phone landscape) it sits in the page and the arrows, swipes and drags turn it.
+  const SHORT = 520;
+  let pinCar = false;
   const page = $('#page');
   let vh = window.innerHeight || 900;
   let active = -1, idx = -1, hover = -1, pos = 0;
@@ -242,14 +267,24 @@
   const step = () => Math.round(vh * 0.75);
   function layout() {
     vh = window.innerHeight || 900;
-    if (live) {
-      page.classList.add('is-live');
+    if (live) page.classList.add('is-live');
+    const pinNow = live && vh >= SHORT;
+    if (pinNow !== pinCar) {
+      pinCar = pinNow;
+      page.classList.toggle('is-pinned', pinCar);
+      if (!pinCar) ['#track', '#stage', '#ring'].forEach((sel) => { $(sel).style.height = ''; });
+    }
+    if (pinCar) {
       $('#track').style.height = (vh + (N - 1) * step()) + 'px';
       $('#stage').style.height = vh + 'px';
       const ringH = Math.max(380, Math.min(600, vh - 340));
       $('#ring').style.height = ringH + 'px';
       fitPlates(ringH, ringH - 250);
-    } else fitPlates($('#ring').clientHeight, 350);
+    } else if (vh < SHORT) {
+      // Short screen: a smaller image, and the ring as tall as the tallest panel so the line sits just under it.
+      fitPlates(9999, Math.max(120, Math.round(vh * 0.3)));
+      $('#ring').style.height = Math.max(...panels.map((el) => el.offsetHeight)) + 'px';
+    } else { $('#ring').style.height = ''; fitPlates($('#ring').clientHeight, 350); }
     chartW = 0; layoutChart(); if (idx >= 0) paintChart(); // the line re-measured at the chart's new size
   }
   // Shrink the image area if the tallest panel's text would otherwise run into the timeline stars below (narrow screens).
@@ -259,15 +294,22 @@
     $$('.plate').forEach((p) => { p.style.height = h + 'px'; });
   }
 
+  // Unpinned with motion: pos eases to the project, so the ring and the line move together (reduced motion: a jump).
+  let tween = 0;
+  function easeTo(i) {
+    cancelAnimationFrame(tween);
+    const p0 = pos, t0 = performance.now(), D = 600;
+    const f = (t) => { const k = Math.min(1, (t - t0) / D); setPos(p0 + (i - p0) * (1 - Math.pow(1 - k, 3))); if (k < 1) tween = requestAnimationFrame(f); };
+    tween = requestAnimationFrame(f);
+  }
   function go(i) {
     i = Math.max(0, Math.min(N - 1, i));
-    if (live) {
+    if (pinCar) {
       const tr = $('#track');
       window.scrollTo({ top: tr.getBoundingClientRect().top + window.scrollY + i * step() + 2, behavior: 'smooth' });
     } else {
-      pos = i;
-      panels.forEach((el, k) => panelTransform(k));
-      setIdx(i);
+      if (live) easeTo(i);
+      else { pos = i; panels.forEach((el, k) => panelTransform(k)); setIdx(i); paintChart(); }
       const pr = $('#projects');
       if (pr.getBoundingClientRect().top > window.innerHeight) pr.scrollIntoView();
     }
@@ -288,13 +330,13 @@
   let drag = null, coast = 0, suppressClick = false;
   function setPos(p) {
     p = Math.max(0, Math.min(N - 1, p));
-    if (live) { const [lo] = trackRange(); window.scrollTo({ top: lo + p * step(), behavior: 'instant' }); }
-    else { pos = p; panels.forEach((el, k) => panelTransform(k)); setIdx(Math.round(pos)); }
+    if (pinCar) { const [lo] = trackRange(); window.scrollTo({ top: lo + p * step(), behavior: 'instant' }); }
+    else { pos = p; panels.forEach((el, k) => panelTransform(k)); setIdx(Math.round(pos)); paintChart(); }
   }
   ring.addEventListener('dragstart', (e) => e.preventDefault());
   ring.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    cancelAnimationFrame(coast);
+    cancelAnimationFrame(coast); cancelAnimationFrame(tween);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, p0: pos, on: false, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
   });
   ring.addEventListener('pointermove', (e) => {
@@ -317,7 +359,7 @@
     ring.classList.remove('is-dragging');
     if (!d.on) return;
     suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
-    if (!live || cancelled) { go(Math.round(pos)); return; }
+    if (!pinCar || cancelled) { go(Math.round(pos)); return; }
     // Short inertia, then a smooth snap to the nearest project.
     let v = d.v, p = pos, last = performance.now();
     const step2 = (t) => {
@@ -334,7 +376,7 @@
   ring.addEventListener('click', (e) => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); } }, true);
 
   /* ---------- Scroll: active section, parallax, experience line, carousel ---------- */
-  const navLinks = $$('#nav a');
+  const navSets = [$$('#nav a'), $$('#menu a')];
   const tlLine = $('#tl-line');
   const nodes = $$('.role .node:not(.is-current)');
   let raf = 0;
@@ -359,7 +401,7 @@
     else heads.forEach((el, i) => { if (el && el.getBoundingClientRect().bottom <= h) a = i; });
     if (a !== active) {
       active = a;
-      navLinks.forEach((l, i) => l.setAttribute('aria-current', i === active ? 'true' : 'false'));
+      navSets.forEach((set) => set.forEach((l, i) => l.setAttribute('aria-current', i === active ? 'true' : 'false')));
       if (sky && y < vh * 1.5) drawSky(); // off screen it is redrawn by kickSky() on the way back up
     }
     if (!live) return;
@@ -372,9 +414,11 @@
     }
     tlLine.style.transform = 'scaleY(' + Math.max(0, Math.min(1, (vh * 0.6 - lnR.top) / Math.max(1, lnR.height))).toFixed(3) + ')';
     nodes.forEach((nd, i) => nd.classList.toggle('is-passed', nodeTops[i] < vh * 0.6));
-    const np = Math.max(0, Math.min(N - 1, -trTop / step()));
-    if (Math.abs(np - pos) > 0.0005) { pos = np; panels.forEach((el, k) => panelTransform(k)); paintChart(); }
-    setIdx(Math.round(pos));
+    if (pinCar) {
+      const np = Math.max(0, Math.min(N - 1, -trTop / step()));
+      if (Math.abs(np - pos) > 0.0005) { pos = np; panels.forEach((el, k) => panelTransform(k)); paintChart(); }
+      setIdx(Math.round(pos));
+    }
     if (sky && y < vh * 1.5) { sky.st = Math.min(0.45, y * 0.0004); retarget(); kickSky(); }
   }
   const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; tick(); }); };
@@ -576,7 +620,10 @@
     if (window.innerWidth < 1100) return 0;
     const roles = $$('#timeline .role');
     if (!roles.length) return 0;
-    return document.documentElement.clientWidth - Math.max(...roles.map((el) => el.getBoundingClientRect().right));
+    // Measured to the window edge, but never past 120px beyond the content column (the same thing up to 1440px wide), so on
+    // wide screens it stays beside the text instead of drifting out to the window edge.
+    const edge = Math.min(document.documentElement.clientWidth, $('main').getBoundingClientRect().right + 120);
+    return edge - Math.max(...roles.map((el) => el.getBoundingClientRect().right));
   }
   function initAstronaut() {
     const sec = $('#experience'), tl = $('#timeline');
