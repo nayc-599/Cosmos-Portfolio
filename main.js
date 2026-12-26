@@ -229,18 +229,178 @@
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const LIGHT_IN = 0.04; // a star lights over the last 4% of the line's length before it
   // Dimension shift (the hidden comic mode): G, or three clicks on the moon, toggles html.comic, for this page view only.
-  // A 3-frame glitch (html.dim-glitch, 250 ms on twos) covers the swap, which lands on its second frame. Reduced motion: an
-  // instant swap. The astronaut and the project chart listen for comicchange.
+  // The astronaut and the project chart listen for comicchange. Each way it is covered by the same 0.6 s slice glitch, on
+  // twos (see shiftGlitch()); the swap lands at 0.27 s, under it. Reduced motion: a quick crossfade instead.
   const root = document.documentElement;
-  let comicTm = 0, swapTm = 0;
+  let shift = null; // the running transition, if any
   function toggleComic() {
+    if (shift) { shift.queued = !shift.queued; return; } // pressed again mid-transition: run it back once this one ends
     const on = !root.classList.contains('comic');
     const swap = () => { root.classList.toggle('comic', on); document.dispatchEvent(new CustomEvent('comicchange', { detail: { on } })); };
-    clearTimeout(comicTm); clearTimeout(swapTm);
-    if (reduce) { root.classList.remove('dim-glitch'); swap(); return; }
-    root.classList.remove('dim-glitch'); void root.offsetWidth; root.classList.add('dim-glitch');
-    swapTm = setTimeout(swap, 84);
-    comicTm = setTimeout(() => root.classList.remove('dim-glitch'), 260);
+    if (reduce) {
+      if (document.startViewTransition) document.startViewTransition(swap); else swap(); // a 180 ms crossfade (styles.css)
+      return;
+    }
+    shiftGlitch(swap);
+  }
+
+  // The slice glitch: 0.6 s, everything stepped at 12 fps. Intensity ramps 0 to 1 by 0.25 s, back to 0 by 0.6 s.
+  //  - Slices: the page in view cut into SH_BANDS horizontal bands (new cuts each step), about half of them pushed sideways,
+  //    up to SH_SLIDE px. A temporary SVG filter on each block in view: a displacement map built from flat bands (feFlood,
+  //    one per band, so nothing is decoded) into feDisplacementMap, x only.
+  //  - Colour copies: magenta, cyan and yellow tints of the sliced result, offset 6-16 px, screen-blended at up to 85%.
+  //  - Datamosh: a few blocks (1 to 7 per step) of streaks, dither, pixel noise or scan-lined colour on a canvas over the
+  //    page, drawn with "lighter".
+  // The filter goes on each block in view rather than on main, so the astronaut's canvas stays out of it (its branch is
+  // walked down and only its siblings filtered); its render loop pauses meanwhile (the dimshift event), and so does the
+  // skills orbit. Each filter's region is clamped to the part of its block in view, so the cost follows the viewport, not
+  // the page. All of it is removed at the end: no idle work.
+  const SH_MS = 600, SH_PEAK = 250, SH_SWAP = 270, SH_FPS = 12, SH_BANDS = 9, SH_SLIDE = 48;
+  const SH_COPIES = [[255, 46, 136], [46, 230, 245], [255, 225, 77]];             // magenta, cyan, yellow
+  const SH_MOSH = ['#FF2E88', '#2EE6F5', '#FFE14D', '#3F5BD9', '#9B3BFF'];         // + blue, violet
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  let shifting = false, dither = null;
+  const shiftLevel = (t) => t <= SH_PEAK ? t / SH_PEAK : Math.max(0, (SH_MS - t) / (SH_MS - SH_SWAP));
+  function shiftTargets() {
+    // the blocks in view (with a margin), walking down the astronaut's branch so it is never inside a filter
+    const rail = $('.astro-rail'), out = [], vh = window.innerHeight, m = vh * 0.25;
+    const add = (el) => {
+      if (!el || el === rail || el.hidden || el.matches('script, style, .menu')) return;
+      if (rail && el.contains(rail)) { for (const c of el.children) add(c); return; }
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && r.bottom > -m && r.top < vh + m) out.push([el, r]);
+    };
+    add($('.site-header'));
+    for (const c of $('main').children) add(c);
+    add($('.moon')); add($('.site-footer'));
+    return out;
+  }
+  function svgEl(name, attrs, parent) { const e = document.createElementNS(SVGNS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function buildShiftFilter(defs, id) {
+    // in user space (the block's border box). Map: a neutral flood (no shift) and one flood per band; then the slice, the
+    // three tinted copies, each offset, screened over it.
+    const f = svgEl('filter', { id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, defs);
+    const bands = [svgEl('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'm0' }, f)];
+    for (let i = 0; i < SH_BANDS; i++) bands.push(svgEl('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'b' + i }, f));
+    const merge = svgEl('feMerge', { result: 'map' }, f);
+    for (const b of bands) svgEl('feMergeNode', { in: b.getAttribute('result') }, merge);
+    svgEl('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: SH_SLIDE * 2, xChannelSelector: 'R', yChannelSelector: 'G', result: 'sl' }, f);
+    const copies = [];
+    let acc = 'sl';
+    SH_COPIES.forEach((c, i) => {
+      const cm = svgEl('feColorMatrix', { in: 'sl', type: 'matrix', values: '', result: 'c' + i }, f);
+      const off = svgEl('feOffset', { in: 'c' + i, dx: 0, dy: 0, result: 'o' + i }, f);
+      svgEl('feBlend', { in: 'o' + i, in2: acc, mode: 'screen', result: 'a' + i }, f);
+      acc = 'a' + i; copies.push({ cm, off, c });
+    });
+    return { f, bands: bands.slice(1), copies };
+  }
+  function ditherPatterns(ctx, dpr) {
+    // a 2-device-px checkerboard per colour, made once
+    if (dither) return dither;
+    const n = Math.max(2, Math.round(2 * dpr));
+    dither = SH_MOSH.map((col) => {
+      const c = document.createElement('canvas'); c.width = c.height = n * 2;
+      const x = c.getContext('2d'); x.fillStyle = col; x.fillRect(0, 0, n, n); x.fillRect(n, n, n, n);
+      return ctx.createPattern(c, 'repeat');
+    });
+    return dither;
+  }
+  function moshBlock(ctx, W, H, lv, pats) {
+    const ci = (Math.random() * SH_MOSH.length) | 0, col = SH_MOSH[ci];
+    const w = 30 + Math.random() * (60 + 260 * lv), h = 6 + Math.random() * (20 + 90 * lv);
+    const x = Math.random() * (W - w * 0.5) - w * 0.25, y = Math.random() * (H - h);
+    ctx.globalAlpha = 0.45 + Math.random() * 0.35;
+    ctx.fillStyle = col;
+    const kind = (Math.random() * 4) | 0;
+    if (kind === 0) { // vertical pixel streaks: bars 2-6 px wide, varying heights
+      for (let bx = x; bx < x + w;) { const bw = 2 + ((Math.random() * 5) | 0); if (Math.random() < 0.7) ctx.fillRect(bx, y, bw, h * (0.25 + Math.random() * 0.75)); bx += bw + ((Math.random() * 4) | 0); }
+    } else if (kind === 1) { // dither patch
+      ctx.fillStyle = pats[ci]; ctx.fillRect(x, y, w, h);
+    } else if (kind === 2) { // pixel noise: scattered small squares
+      for (let k = 0, n = (w * h) / 70; k < n; k++) { const sz = 2 + ((Math.random() * 3) | 0); ctx.fillRect(x + Math.random() * w, y + Math.random() * h, sz, sz); }
+    } else { // flat colour with thin dark lines through it (the gaps between strips)
+      for (let sy = y; sy < y + h; sy += 4) ctx.fillRect(x, sy, w, Math.min(3, y + h - sy));
+    }
+  }
+  function shiftGlitch(swap) {
+    const vw = window.innerWidth, vh = window.innerHeight, dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const svg = svgEl('svg', { width: 0, height: 0, 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0;overflow:hidden' });
+    const defs = svgEl('defs', {}, svg);
+    document.body.appendChild(svg);
+    const cv = document.createElement('canvas');
+    cv.className = 'dim-mosh'; cv.setAttribute('aria-hidden', 'true');
+    cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pats = ditherPatterns(ctx, dpr);
+    const pool = [], used = new Map(); // block -> filter
+    const S = shift = { queued: false };
+    shifting = true; root.classList.add('dim-shifting');
+    document.dispatchEvent(new CustomEvent('dimshift', { detail: { active: true } }));
+    let t0 = 0, lastStep = -1, swapped = false;
+    const stepOnce = (k) => {
+      const lv = shiftLevel(Math.min(SH_MS, (k + 1) * 1000 / SH_FPS));
+      // cuts in viewport px: SH_BANDS bands, random sizes (at least 2% of the height each)
+      const cuts = [0];
+      for (let i = 1; i < SH_BANDS; i++) cuts.push(Math.random());
+      cuts.sort((a, b) => a - b); cuts.push(1);
+      const bands = [];
+      for (let i = 0; i < SH_BANDS; i++) {
+        const y0 = cuts[i] * vh, y1 = Math.max(y0 + vh * 0.02, cuts[i + 1] * vh);
+        const dx = Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) * (0.35 + 0.65 * Math.random()) * SH_SLIDE * lv : 0;
+        bands.push([y0, y1, dx]);
+      }
+      const offs = SH_COPIES.map((_, i) => { const a = Math.random() * Math.PI * 2, d = 6 + 10 * Math.random(); return [Math.cos(a) * d, Math.sin(a) * d * 0.5]; });
+      offs[0][0] = -Math.abs(offs[0][0]); offs[1][0] = Math.abs(offs[1][0]); // magenta to one side, cyan to the other
+      const alpha = 0.85 * lv;
+      const targets = shiftTargets(), live = new Set();
+      for (const [blk, r] of targets) {
+        let F = used.get(blk);
+        if (!F) { F = pool.pop() || buildShiftFilter(defs, 'dimshift-' + (used.size + pool.length) + '-' + ((Math.random() * 1e6) | 0)); used.set(blk, F); blk.style.filter = 'url(#' + F.f.id + ')'; }
+        live.add(blk);
+        // the region: the block's width plus room for the slide, its part in view (plus a margin for scrolling)
+        const top = Math.max(r.top, -vh * 0.25), bot = Math.min(r.bottom, vh * 1.25);
+        const set = (e, a) => { for (const k in a) e.setAttribute(k, a[k]); };
+        set(F.f, { x: -SH_SLIDE - 20, y: (top - r.top).toFixed(1), width: (r.width + 2 * SH_SLIDE + 40).toFixed(1), height: Math.max(1, bot - top).toFixed(1) });
+        bands.forEach(([y0, y1, dx], i) => {
+          const fl = F.bands[i];
+          if (!dx || y1 < r.top || y0 > r.bottom) { fl.setAttribute('height', 0); fl.setAttribute('y', -9999); return; }
+          // displacement = scale * (R/255 - 0.5): R for -dx (the map says where to sample from)
+          const R = Math.max(0, Math.min(255, Math.round(128 - dx / (SH_SLIDE * 2) * 255)));
+          set(fl, { x: -SH_SLIDE - 20, width: (r.width + 2 * SH_SLIDE + 40).toFixed(1), y: (y0 - r.top).toFixed(1), height: (y1 - y0).toFixed(1), 'flood-color': `rgb(${R},128,128)` });
+        });
+        F.copies.forEach(({ cm, off, c }, i) => {
+          const [cr, cg, cb] = c.map((v) => v / 255);
+          cm.setAttribute('values', `${0.3 * cr} ${0.59 * cr} ${0.11 * cr} 0 0 ${0.3 * cg} ${0.59 * cg} ${0.11 * cg} 0 0 ${0.3 * cb} ${0.59 * cb} ${0.11 * cb} 0 0 0 0 0 ${alpha.toFixed(3)} 0`);
+          off.setAttribute('dx', offs[i][0].toFixed(1)); off.setAttribute('dy', offs[i][1].toFixed(1));
+        });
+      }
+      for (const [blk, F] of used) if (!live.has(blk)) { blk.style.filter = ''; used.delete(blk); pool.push(F); }
+      // datamosh
+      ctx.clearRect(0, 0, vw, vh);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let n = Math.round(1 + 6 * lv), i = 0; i < n; i++) moshBlock(ctx, vw, vh, lv, pats);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    };
+    const end = () => {
+      for (const [blk] of used) blk.style.filter = '';
+      used.clear(); svg.remove(); cv.remove();
+      shifting = false; shift = null; root.classList.remove('dim-shifting');
+      document.dispatchEvent(new CustomEvent('dimshift', { detail: { active: false } }));
+      if (orbit) runOrbit();
+      if (S.queued) toggleComic();
+    };
+    const frame = (now) => {
+      if (!t0) t0 = now;
+      const t = now - t0;
+      if (!swapped && t >= SH_SWAP) { swapped = true; swap(); }
+      if (t >= SH_MS) { if (!swapped) swap(); end(); return; }
+      const k = Math.floor(t * SH_FPS / 1000);
+      if (k !== lastStep) { lastStep = k; stepOnce(k); }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
   const isField = (el) => el && el.closest && (el.isContentEditable || el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
   window.addEventListener('keydown', (e) => {
@@ -681,6 +841,7 @@
     else if (!go && orbit.raf) { cancelAnimationFrame(orbit.raf); orbit.raf = 0; }
   }
   function orbitFrame(now) {
+    if (shifting) { orbit.raf = 0; orbit.last = 0; return; } // paused under the dimension shift; runOrbit() resumes it
     orbit.raf = requestAnimationFrame(orbitFrame);
     if (orbit.last && now - orbit.last < 1000 / ORB_FPS - 2) return;
     if (orbit.last) orbit.t += Math.min(100, now - orbit.last) / 1000; // time only runs while it is drawn: no jump on return

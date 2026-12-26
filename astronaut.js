@@ -978,11 +978,12 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   // cursor tilt) every frame is drawn; once settled only slow motions are left (bob, drift, typing), so it drops to 30 fps.
   // Off screen or in a hidden tab the loop stops entirely. Under reduced motion: one frame per change.
   function kick(s) {
-    if (s.raf || !s.visible || document.hidden || st !== s) return;
+    if (s.raf || s.paused || !s.visible || document.hidden || st !== s) return;
     s.lastNow = 0; // the sequence clock does not count the time it was stopped
     if (!s.loop) s.loop = (now) => {
       s.raf = 0;
       if (st !== s || !s.visible || document.hidden) return;
+      if (s.paused) { s.lastNow = 0; return; } // the dimension shift is running: hold the last frame (kick() resumes)
       if (s.scrollDirty) { s.scrollDirty = false; readProgress(s); }
       // Not triggered (or reset): nothing runs; the last frame stays on the canvas while it fades out.
       if (!s.shown && s.pOverride == null) { showClass(s, false); s.lastNow = 0; return; } // (the dev tuner's scrub still draws)
@@ -1089,6 +1090,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     on(s.link, 'pointerleave', () => { s.hovering = false; kick(s); });
     if (!reduce) on(window, 'pointermove', (e) => { s.px = e.clientX; s.py = e.clientY; s.pMoved = true; }, { passive: true });
     on(document, 'comicchange', (e) => setComic(s, e.detail.on));
+    // The dimension shift's 0.6 s transition (main.js): no frames meanwhile; the comic swap shows when it ends.
+    on(document, 'dimshift', (e) => { s.paused = e.detail.active; if (!s.paused) { s.dirty = true; kick(s); } });
     if (document.documentElement.classList.contains('comic')) setComic(s, true); // switched before it loaded
     on(document, 'visibilitychange', () => {
       if (document.hidden) { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; } else kick(s);

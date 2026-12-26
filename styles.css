@@ -398,7 +398,7 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 /* Dimension shift (the hidden comic mode): G, or three clicks on the moon, toggles html.comic for this page view (main.js).
    Halftone dots over the background; cyan and magenta take over from amber for links, headings and the timelines; headings
    and the name get a misregistered cyan and magenta shadow; the astronaut goes to toon shading with an ink outline
-   (astronaut.js). Each way, a 3-frame glitch (html.dim-glitch) covers the swap; none under reduced motion. */
+   (astronaut.js). Each way, a 0.6 s slice glitch with a little datamosh covers the swap (main.js); reduced motion: a crossfade. */
 html.comic { --amber: var(--cyan, #2EE6F5); }
 html.comic body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background: radial-gradient(circle, rgba(46,230,245,0.11) 0 1px, transparent 1.6px) 0 0 / 7px 7px,
@@ -412,14 +412,9 @@ html.comic .now::before { background: var(--magenta, #FF2E88); }
 html.comic .nav a[aria-current="true"] .dot { box-shadow: 0 0 0 4px rgba(46,230,245,0.18), 0 0 14px rgba(46,230,245,0.75); }
 html.comic #path-lit { stroke: var(--cyan, #2EE6F5); }
 html.comic ::selection { background: var(--magenta, #FF2E88); color: #fff; }
-html.dim-glitch body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; mix-blend-mode: screen;
-  animation: dim-glitch 250ms step-end 1 both; }
-@keyframes dim-glitch {
-  0% { background: linear-gradient(transparent 8%, rgba(46,230,245,0.4) 8% 10%, transparent 10% 22%, rgba(255,46,136,0.38) 22% 25%, transparent 25% 37%, rgba(46,230,245,0.32) 37% 38%, transparent 38% 51%, rgba(255,46,136,0.4) 51% 55%, transparent 55% 66%, rgba(46,230,245,0.36) 66% 68%, transparent 68% 80%, rgba(255,46,136,0.3) 80% 81%, transparent 81% 90%, rgba(46,230,245,0.38) 90% 93%, transparent 93%); }
-  33.3% { background: linear-gradient(transparent 4%, rgba(255,46,136,0.4) 4% 7%, transparent 7% 15%, rgba(46,230,245,0.38) 15% 16%, transparent 16% 29%, rgba(255,46,136,0.32) 29% 33%, transparent 33% 44%, rgba(46,230,245,0.4) 44% 46%, transparent 46% 58%, rgba(255,46,136,0.36) 58% 59%, transparent 59% 71%, rgba(46,230,245,0.36) 71% 75%, transparent 75% 86%, rgba(255,46,136,0.3) 86% 88%, transparent 88%); }
-  66.6% { background: linear-gradient(transparent 26%, rgba(46,230,245,0.26) 26% 28%, transparent 28% 57%, rgba(255,46,136,0.26) 57% 59%, transparent 59% 77%, rgba(46,230,245,0.22) 77% 78%, transparent 78%); }
-  100% { background: none; }
-}
+/* The shift's datamosh overlay (main.js adds it for the 0.6 s transition only). Reduced motion: a 180 ms crossfade. */
+.dim-mosh { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
 
 /* Phones */
 @media (max-width: 860px) {
