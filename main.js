@@ -8,6 +8,14 @@
   const IDS = ['intro', 'about', 'education', 'experience', 'projects', 'awards', 'skills', 'contact'];
   const LABELS = ['Intro', 'About', 'Education', 'Experience', 'Projects', 'Awards', 'Skills', 'Contact'];
 
+  // About: the facts beside the story, each a label above a value. Edit here (NOW especially).
+  const ABOUT_FACTS = [
+    { label: 'Now', value: "Finishing Pulse's fall detection" },
+    { label: 'Focus', value: 'Computer vision, interpretable ML' },
+    { label: 'Off the clock', value: 'Photography, swimming, travel' },
+    { label: 'On repeat', value: 'The 1975, Fly by Midnight' }
+  ];
+
   // links: up to two per project, shown side by side. External (http) links and newTab: true open in a new tab with ↗.
   // image: optional screenshot shown over the drawn star plate (the plate shows if it fails to load). width/height are its pixel size.
   const PROJECTS = [
@@ -851,6 +859,14 @@
     if (on) { const rh = o.rim.half * r; ctx.globalAlpha = 0.9; ctx.drawImage(o.rim.cv, -rh, -rh, rh * 2, rh * 2); }
     ctx.globalAlpha = 1;
   }
+
+  /* ---------- About facts (ABOUT_FACTS) ---------- */
+  const factsEl = $('#about-facts');
+  if (factsEl) ABOUT_FACTS.forEach((f) => {
+    const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = f.label; dd.textContent = f.value;
+    row.append(dt, dd); factsEl.appendChild(row);
+  });
 
   /* ---------- Contact: copy the email ---------- */
   const copyBtn = $('#copy-email');

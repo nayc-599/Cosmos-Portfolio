@@ -13,7 +13,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Syncopate:wght@700&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <script>document.documentElement.classList.add("js");setTimeout(function(){var b=document.getElementById("skybox");if(b&&!b.classList.contains("is-3d"))b.classList.add("is-static")},4000)</script>
 <link rel="stylesheet" href="styles.css">
 <script type="importmap">{"imports":{"three":"./vendor/three-0.187.0/three.module.js","three/addons/":"./vendor/three-0.187.0/addons/"}}</script>
@@ -100,10 +100,14 @@
 <h2 class="hd">About</h2>
 <div>
 <p class="statement">I care most about AI that <em>supports</em> people's decisions rather than replacing them.</p>
-<div class="about-grid">
-<p class="txt">I'm a Computer Science student at Monash specialising in Data Science and AI. At Monash Deep Neuron I lead Pulse, a contactless patient monitor that combines pose estimation, facial-expression analysis and remote photoplethysmography (rPPG) to detect pain, falls and vital signs from video alone.</p>
-<p class="txt">My research focuses on interpretable machine learning: I measured how much accuracy a transparent, feature-engineered model gives up against a deep 1D-CNN, and used SHAP to show what drives its decisions.</p>
-<p class="txt">I learn by shipping. I built a RAG pipeline in 48 hours to win the UniHack First Timer Prize. Outside uni I take photos, travel when I can, and keep up with AI research.</p>
+<div class="about-cols">
+<div class="about-story">
+<p>I'm a Computer Science student at Monash specialising in Data Science and AI. At Monash Deep Neuron I lead Pulse, a contactless patient monitor that detects pain, falls and vital signs from video alone.</p>
+<p>My research looks at what transparent models give up against deep ones. I learn by shipping: a RAG study planner built in 48 hours won the UniHack First Timer Prize.</p>
+</div>
+<aside class="about-side" aria-label="Quick facts">
+<dl class="about-facts" id="about-facts"></dl>
+</aside>
 </div>
 </div>
 </section>

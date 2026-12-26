@@ -1,10 +1,11 @@
 /* Nay Chi Moe Htet, portfolio
-   Fonts: Syncopate (name and mark only), Figtree (everything else). */
+   Fonts: Syncopate (name and mark only), Figtree (everything else), JetBrains Mono (small labels only). */
 
 :root {
   --serif: var(--sans);
   --sans: 'Figtree', system-ui, sans-serif;
   --mark: 'Syncopate', var(--sans);
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; /* small labels only */
   --bg: #0B0D12;
   --band: #11141D;
   --ink: #ECEAE4;
@@ -174,7 +175,15 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 }
 
 /* About */
-.about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 44px; max-width: 860px; margin-top: 40px; }
+/* About: the story (same body size as the Experience paragraphs) and a facts column beside it, stacked under 861px. The facts
+   column (.about-side) is self-contained: it can be swapped for, or followed by, other content without touching the story. */
+.about-cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 32px clamp(36px, 3.4vw, 48px); align-items: start; max-width: 880px; margin-top: 40px; }
+.about-story p { font-size: 17px; line-height: 1.65; color: var(--body); }
+.about-story p + p { margin-top: 14px; }
+.about-facts { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.about-facts dt { font-family: var(--mono); font-size: 11px; font-weight: 500; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.about-facts dd { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--ink); }
+@media (max-width: 860px) { .about-cols { grid-template-columns: minmax(0, 1fr); } }
 
 /* Education */
 .facts { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 1fr); gap: 14px 24px; }
