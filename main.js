@@ -391,6 +391,8 @@
   const navSets = [$$('#nav a'), $$('#menu a')];
   const tlLine = $('#tl-line');
   const nodes = $$('.role .node:not(.is-current)');
+  let nodesSeen = false;
+  nodes.forEach((nd) => nd.addEventListener('animationend', () => nd.classList.remove('is-pop')));
   let raf = 0;
   // Active section: the last one whose heading is fully on screen (same rule for every section), and the last section at the
   // very bottom of the page. A jump from the nav or a hero star pins its section until the reader next scrolls themselves,
@@ -425,7 +427,14 @@
       $('#sky2').style.transform = 'translate3d(0,' + (-((y * 0.16) % 820)).toFixed(1) + 'px,0)';
     }
     tlLine.style.transform = 'scaleY(' + Math.max(0, Math.min(1, (vh * 0.6 - lnR.top) / Math.max(1, lnR.height))).toFixed(3) + ')';
-    nodes.forEach((nd, i) => nd.classList.toggle('is-passed', nodeTops[i] < vh * 0.6));
+    nodes.forEach((nd, i) => {
+      const on = nodeTops[i] < vh * 0.6;
+      if (on === nd.classList.contains('is-passed')) return;
+      nd.classList.toggle('is-passed', on);
+      // Pop only when the line reaches the node on screen, not for nodes already passed when the page opens.
+      if (on && nodesSeen && nodeTops[i] > 0) { nd.classList.remove('is-pop'); void nd.offsetWidth; nd.classList.add('is-pop'); }
+    });
+    nodesSeen = true;
     if (pinCar) {
       const np = Math.max(0, Math.min(N - 1, -trTop / step()));
       if (Math.abs(np - pos) > 0.0005) { pos = np; panels.forEach((el, k) => panelTransform(k)); paintChart(); }
