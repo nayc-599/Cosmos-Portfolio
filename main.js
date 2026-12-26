@@ -315,6 +315,8 @@
 
   /* ---------- Layout for pinned scrolling ---------- */
   const step = () => Math.round(vh * 0.75);
+  const HOLD = 0.25; // of the screen height, after the last project, before the carousel lets go
+  let stageTop = 0;  // the pinned stage's sticky top (px)
   function layout() {
     vh = window.innerHeight || 900;
     if (live) page.classList.add('is-live');
@@ -322,14 +324,19 @@
     if (pinNow !== pinCar) {
       pinCar = pinNow;
       page.classList.toggle('is-pinned', pinCar);
-      if (!pinCar) ['#track', '#stage', '#ring'].forEach((sel) => { $(sel).style.height = ''; });
+      if (!pinCar) { ['#track', '#stage', '#ring'].forEach((sel) => { $(sel).style.height = ''; }); $('#stage').style.top = ''; }
     }
     if (pinCar) {
-      $('#track').style.height = (vh + (N - 1) * step()) + 'px';
-      $('#stage').style.height = vh + 'px';
       const ringH = Math.max(380, Math.min(600, vh - 340));
       $('#ring').style.height = ringH + 'px';
       fitPlates(ringH, ringH - 250);
+      // The stage is as tall as its content and sticks centred in the space under the header (70px); the track gives it
+      // one step of scroll per project, then HOLD of the screen with the last project still, then it scrolls away.
+      $('#stage').style.height = '';
+      const sh = $('#stage').offsetHeight;
+      stageTop = 70 + Math.max(0, Math.round((vh - 70 - sh) / 2));
+      $('#stage').style.top = stageTop + 'px';
+      $('#track').style.height = (sh + (N - 1) * step() + Math.round(vh * HOLD)) + 'px';
     } else if (vh < SHORT) {
       // Short screen: a smaller image, and the ring as tall as the tallest panel so the line sits just under it.
       fitPlates(9999, Math.max(120, Math.round(vh * 0.3)));
@@ -356,7 +363,7 @@
     i = Math.max(0, Math.min(N - 1, i));
     if (pinCar) {
       const tr = $('#track');
-      window.scrollTo({ top: tr.getBoundingClientRect().top + window.scrollY + i * step() + 2, behavior: 'smooth' });
+      window.scrollTo({ top: tr.getBoundingClientRect().top + window.scrollY - stageTop + i * step() + 2, behavior: 'smooth' });
     } else {
       if (live) easeTo(i);
       else { pos = i; panels.forEach((el, k) => panelTransform(k)); setIdx(i); paintChart(); }
@@ -376,7 +383,7 @@
   /* ---------- Drag the ring to spin it. When pinned, dragging moves the page scroll, so scroll and drag always agree. ---------- */
   const DRAG_PX = 260; // pixels of drag per project
   const ring = $('#ring');
-  const trackRange = () => { const top = $('#track').getBoundingClientRect().top + window.scrollY; return [top, top + (N - 1) * step()]; };
+  const trackRange = () => { const top = $('#track').getBoundingClientRect().top + window.scrollY - stageTop; return [top, top + (N - 1) * step()]; };
   let drag = null, coast = 0, suppressClick = false;
   function setPos(p) {
     p = Math.max(0, Math.min(N - 1, p));
@@ -432,9 +439,11 @@
   let nodesSeen = false;
   nodes.forEach((nd) => nd.addEventListener('animationend', () => nd.classList.remove('is-pop')));
   let raf = 0;
-  // Active section: the last one whose heading is fully on screen (same rule for every section), and the last section at the
+  // Active section: the last one whose heading has come up past NAV_LINE of the screen (same rule for every section; with
+  // the tighter section spacing, "fully on screen" would light About on the first screen), and the last section at the
   // very bottom of the page. A jump from the nav or a hero star pins its section until the reader next scrolls themselves,
   // since a short section can land with the next heading already in view.
+  const NAV_LINE = 0.7;
   const heads = IDS.map((id) => { const el = document.getElementById(id); return el ? el.querySelector('h1, h2') || el : null; });
   let pinned = -1;
   const pin = (i) => { pinned = i; onScroll(); };
@@ -450,7 +459,7 @@
     let a = 0;
     if (pinned >= 0) a = pinned;
     else if (y + h >= document.documentElement.scrollHeight - 2) a = IDS.length - 1;
-    else heads.forEach((el, i) => { if (el && el.getBoundingClientRect().bottom <= h) a = i; });
+    else heads.forEach((el, i) => { if (el && el.getBoundingClientRect().top <= h * NAV_LINE) a = i; });
     if (a !== active) {
       active = a;
       navSets.forEach((set) => set.forEach((l, i) => l.setAttribute('aria-current', i === active ? 'true' : 'false')));
@@ -474,7 +483,7 @@
     });
     nodesSeen = true;
     if (pinCar) {
-      const np = Math.max(0, Math.min(N - 1, -trTop / step()));
+      const np = Math.max(0, Math.min(N - 1, (stageTop - trTop) / step()));
       if (Math.abs(np - pos) > 0.0005) { pos = np; panels.forEach((el, k) => panelTransform(k)); paintChart(); }
       setIdx(Math.round(pos));
     }

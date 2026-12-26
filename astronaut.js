@@ -24,6 +24,7 @@ const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1
 // Trigger: the top of Experience within TRIGGER x the viewport height of the viewport's top. Nothing is drawn before that.
 // Scrolling back up so it is below that line again (plus a few px) fades it out and resets the sequence.
 const TRIGGER = 0.15, UNTRIGGER_PX = 8;
+const TRIGGER_HEAD = 160;                // px above the Experience heading that the trigger line is measured from
 // The sequence, in seconds since the trigger (its clock only runs while it is being drawn, so off screen it waits). One
 // thing after another; nothing overlaps the wave:
 //   0-0.4 glitch in (CSS), float pose, facing the reader. 0.4-3.0 Celestial Journey's wave on twos, 1.5 cycles, to the end; the rest
@@ -556,7 +557,10 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   // TRIGGER of the viewport's top: the sequence starts from 0. Scrolled back up below that line: hidden and reset.
   // Scrolling on past Experience changes nothing (the sequence finishes while it is on screen).
   function readProgress(s) {
-    const vh = window.innerHeight || 1, top = section.getBoundingClientRect().top;
+    // Measured from the Experience heading (TRIGGER_HEAD px above it, where the section's top was when the trigger was tuned),
+    // so changes to the spacing between sections don't move it.
+    const vh = window.innerHeight || 1, hd = section.querySelector('h2');
+    const top = hd ? hd.getBoundingClientRect().top - TRIGGER_HEAD : section.getBoundingClientRect().top;
     if (!s.shown) { if (top <= TRIGGER * vh && s.canvas.getBoundingClientRect().width) { s.shown = true; s.seq = 0; s.dirty = true; } }
     else if (top > TRIGGER * vh + UNTRIGGER_PX) s.shown = false;
   }
