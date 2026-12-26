@@ -13,6 +13,8 @@
   --muted: #80848E;
   --moon: #F1E9D8;
   --amber: #F2B866;
+  --cyan: #2EE6F5;    /* glitch accents only: they appear during short glitch moments, then the palette settles back */
+  --magenta: #FF2E88;
   --edge: min(5%, 72px);
   /* Large screens: the column (main's max-width) grows from 1200px at 1440 to 1560px, and the header and footer line up with
      its edges from 1920 up (--inset: the window edge's 5% up to 1440, easing to the column edge by 1920). Below 1440 all three
@@ -110,20 +112,40 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 .hero-text { flex: 1 1 460px; min-width: 0; }
 .name { margin-top: 22px; font-family: var(--mark); font-size: clamp(56px, 2.5vw + 20px, 72px); font-weight: 700; line-height: 1.06; letter-spacing: 0.02em; text-transform: uppercase;
   color: var(--moon); text-shadow: 0 0 24px rgba(242,184,102,0.18), 0 0 2px rgba(241,233,216,0.4); }
-/* One shimmer on load. Only where text clipping works; otherwise (and under reduced motion) the name stays solid. */
+/* Name glitch, once per page load (main.js adds is-glitch 0.3 s after the hero is first on screen): cyan and magenta copies
+   (data-text) sit behind the name and split off in clip-path slices, jittering on twos (8 frames of 83 ms, 12 fps), so the
+   colour shows as misregistered fringes; then they snap back and vanish in one cut.
+   The copies are hidden from screen readers (the "/ ''" alt text). Reduced motion: no copies, just the name. */
+.name { position: relative; isolation: isolate; }
+.name::before, .name::after { content: attr(data-text); content: attr(data-text) / ""; position: absolute; left: 0; top: 0; width: 100%;
+  white-space: pre-line; text-shadow: none; pointer-events: none; opacity: 0; z-index: -1; }
+.name::before { color: var(--cyan, #2EE6F5); }
+.name::after { color: var(--magenta, #FF2E88); }
 @media (prefers-reduced-motion: no-preference) {
-  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
-    .name {
-      background-image: linear-gradient(100deg, #F1E9D8 0%, #F1E9D8 46.7%, #FFF6E0 50%, #F1E9D8 53.3%, #F1E9D8 100%);
-      background-size: 300% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text;
-      animation: name-shimmer 2.2s ease-in-out 0.4s 1 both;
-    }
-  }
+  .name.is-glitch::before { animation: name-glitch-c 667ms step-end 1 both; }
+  .name.is-glitch::after { animation: name-glitch-m 667ms step-end 1 both; }
 }
-@keyframes name-shimmer {
-  0% { background-position: 100% 0; -webkit-text-fill-color: transparent; }
-  99.9% { background-position: 0% 0; -webkit-text-fill-color: transparent; }
-  100% { background-position: 0% 0; -webkit-text-fill-color: #F1E9D8; }
+@keyframes name-glitch-c {
+  0% { opacity: 1; clip-path: inset(0 0 58% 0); transform: translate(-8px, -2px); }
+  12.5% { opacity: 1; clip-path: inset(52% 0 8% 0); transform: translate(6px, 1px); }
+  25% { opacity: 1; clip-path: inset(20% 0 40% 0); transform: translate(-5px, 2px); }
+  37.5% { opacity: 1; clip-path: inset(0 0 70% 0); transform: translate(9px, -1px); }
+  50% { opacity: 1; clip-path: inset(62% 0 0 0); transform: translate(-4px, 1px); }
+  62.5% { opacity: 1; clip-path: inset(28% 0 26% 0); transform: translate(5px, 0); }
+  75% { opacity: 1; clip-path: inset(8% 0 46% 0); transform: translate(-3px, -1px); }
+  87.5% { opacity: 1; clip-path: inset(0); transform: translate(2px, 0); }
+  100% { opacity: 0; clip-path: none; transform: none; }
+}
+@keyframes name-glitch-m {
+  0% { opacity: 1; clip-path: inset(38% 0 22% 0); transform: translate(7px, 2px); }
+  12.5% { opacity: 1; clip-path: inset(0 0 64% 0); transform: translate(-7px, -1px); }
+  25% { opacity: 1; clip-path: inset(56% 0 6% 0); transform: translate(4px, -2px); }
+  37.5% { opacity: 1; clip-path: inset(24% 0 36% 0); transform: translate(-8px, 1px); }
+  50% { opacity: 1; clip-path: inset(10% 0 54% 0); transform: translate(5px, 0); }
+  62.5% { opacity: 1; clip-path: inset(46% 0 12% 0); transform: translate(-4px, -1px); }
+  75% { opacity: 1; clip-path: inset(68% 0 0 0); transform: translate(3px, 1px); }
+  87.5% { opacity: 1; clip-path: inset(0); transform: translate(-2px, 0); }
+  100% { opacity: 0; clip-path: none; transform: none; }
 }
 .title { margin-top: 22px; font-size: 18px; line-height: 1.5; color: var(--soft); }
 .oneliner { margin-top: 22px; max-width: 520px; font-size: 22px; line-height: 1.45; }

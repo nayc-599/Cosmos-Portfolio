@@ -63,6 +63,18 @@
 
   const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const live = !reduce;
+  // Name glitch (styles.css): once per page load, 0.3 s after the hero name is first on screen, with the fonts in so the
+  // cyan and magenta copies line up with the name.
+  const nameEl = $('.name');
+  if (nameEl && !reduce && 'IntersectionObserver' in window) {
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+      const io = new IntersectionObserver((es) => {
+        if (!es[es.length - 1].isIntersecting) return;
+        io.disconnect(); setTimeout(() => nameEl.classList.add('is-glitch'), 300);
+      });
+      io.observe(nameEl);
+    });
+  }
   // The carousel pins (scroll turns it) only where motion is fine and the screen is tall enough for a panel and the line;
   // on short screens (phone landscape) it sits in the page and the arrows, swipes and drags turn it.
   const SHORT = 520;
