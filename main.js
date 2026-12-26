@@ -641,23 +641,19 @@
   }
 
   /* ---------- Skills orbit: one planet per skill group, lights on hover ---------- */
-  // 2D canvas made to read as 3D: each planet is a shaded sphere lit from the star, pre-rendered per pixel into small sprites
-  // at ORB_PHASES lighting phases (how much of the lit side faces us) whenever the size changes; a frame only picks a sprite,
-  // turns it towards the star and draws it. Orbits are pre-built paths, back halves dimmer. Planets and the star are drawn
-  // back to front, so planets pass behind and in front of it. Runs at up to 30 fps while on screen and the tab is visible,
-  // with no allocation per frame; under reduced motion it is one still frame (redrawn on hover).
-  const ORB_PHASES = 24, ORB_FPS = 30;
-  const ORB = [ // base radius (px at a 300px box), tone, atmosphere, orbit radius, tilts, start angle, seconds per orbit
-    { r: 4.2, tone: [154, 160, 168], atm: null },             // Languages: cool grey
-    { r: 6.4, tone: [127, 147, 173], atm: [168, 190, 214] },  // Machine learning: dusty blue, with an atmosphere
-    { r: 5.6, tone: [205, 191, 163], atm: null, ring: true }, // Data and tools: pale sand, with a thin ring
-    { r: 5.0, tone: [138, 151, 166], atm: [176, 190, 204] },  // Teaching: slate, with an atmosphere
-  ];
+  // Thin line art, drawn like the hero constellation: 1px orbits in the constellation's line colour (back halves, further
+  // than the star, dimmer), planets as small star dots that grow and brighten as they come nearer, the central star a
+  // slightly larger glowing dot. Hovering a skills row turns its planet amber with a soft glow and lights its orbit.
+  // Planets and the star are drawn back to front, so planets pass behind and in front of it. Runs at up to 30 fps while on
+  // screen and the tab is visible, with no allocation per frame; under reduced motion it is one still frame (redrawn on hover).
+  const ORB_FPS = 30;
+  const ORB = [{}, {}, {}, {}]; // Languages, Machine learning, Data and tools, Teaching: one per skills row
   ORB.forEach((o, i) => { o.rad = 0.3 + i * 0.65 / (ORB.length - 1); /* the same spread for any count */
     o.tx = 0.15 + i * 0.22; o.tz = i * 0.55; o.a0 = i * 1.9 + 0.8; o.w = (Math.PI * 2) / (46 + i * 14); });
   const NP = ORB.length;
   const ORB_CV = Math.cos(0.5), ORB_SV = Math.sin(0.5);
-  const ORB_LINE = { back: 'rgba(236,234,228,0.055)', front: 'rgba(236,234,228,0.14)', backDim: 'rgba(236,234,228,0.03)', frontDim: 'rgba(236,234,228,0.06)', on: 'rgba(242,184,102,0.55)' };
+  const ORB_LINE = { front: 'rgba(236,234,228,0.45)', back: 'rgba(236,234,228,0.16)', frontDim: 'rgba(236,234,228,0.2)', backDim: 'rgba(236,234,228,0.07)', on: 'rgba(242,184,102,0.55)' };
+  const STAR_R = 3.6;   // px, a planet at the star's depth (the constellation's stars are about 3.5 px)
   let orbit = null, skHover = -1;
 
   function initOrbit() {
@@ -666,8 +662,7 @@
     if (!ctx) return;
     const box = c.parentElement;
     orbit = { c, ctx, box, W: 0, dpr: 1, cx: 0, cy: 0, R: 0, s: 1, t: 0, last: 0, raf: 0, seen: false,
-      paths: [], sprites: [], rim: null, star: null, starR: 0,
-      pos: new Float64Array(NP * 6), order: new Int8Array(NP) }; // per planet: x, y, depth z, perspective k, light angle, phase index
+      paths: [], pos: new Float64Array(NP * 4), order: new Int8Array(NP) }; // per planet: x, y, depth z, perspective k
     $$('dl.skills > div').forEach((row, i) => {
       row.addEventListener('mouseenter', () => { skHover = i; row.classList.add('is-on'); if (!orbit.raf) drawOrbit(); });
       row.addEventListener('mouseleave', () => { skHover = -1; row.classList.remove('is-on'); if (!orbit.raf) drawOrbit(); });
@@ -693,18 +688,16 @@
     drawOrbit();
   }
 
-  // Planet i at angle a: camera-space position (the old projection: tilted 0.5 rad about x, perspective 2.4 / (z + 3)).
+  // Planet i at angle a: screen position, depth and perspective (tilted 0.5 rad about x, perspective 2.4 / (z + 3)).
   function orbitPoint(i, a, out, b) {
     const o = ORB[i], x0 = Math.cos(a) * o.rad, z0 = Math.sin(a) * o.rad;
     const y1 = -z0 * Math.sin(o.tx), z1 = z0 * Math.cos(o.tx);
     const x = x0 * Math.cos(o.tz) - y1 * Math.sin(o.tz), y = x0 * Math.sin(o.tz) + y1 * Math.cos(o.tz);
     const y2 = y * ORB_CV - z1 * ORB_SV, z2 = y * ORB_SV + z1 * ORB_CV, k = 2.4 / (z2 + 3);
     out[b] = orbit.cx + x * orbit.R * k; out[b + 1] = orbit.cy + y2 * orbit.R * k; out[b + 2] = z2; out[b + 3] = k;
-    out[b + 4] = Math.atan2(-y2, -x); // towards the star, on screen
-    return z2 / Math.hypot(x, y2, z2); // cos of the phase angle: 1 = lit side facing us (behind the star), -1 = dark side
   }
 
-  // Size, centre, paths and sprites for the box's current size. Returns false if nothing changed.
+  // Size, centre and orbit paths for the box's current size. Returns false if nothing changed.
   function layoutOrbit() {
     const o = orbit, W = Math.round(o.box.clientWidth) || 300, dpr = Math.min(1.5, window.devicePixelRatio || 1);
     if (W === o.W && dpr === o.dpr) return false;
@@ -712,151 +705,67 @@
     o.c.width = Math.round(W * dpr); o.c.height = Math.round(W * dpr); // both, always (the default buffer is 300 x 150)
     // Centre the whole system (its projected extent is not symmetric about the star) in the box.
     o.cx = W / 2; o.cy = W / 2;
-    const tmp = new Float64Array(6);
+    const tmp = new Float64Array(4);
     let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
     for (let i = 0; i < NP; i++) for (let k = 0; k < 120; k++) { orbitPoint(i, k / 120 * Math.PI * 2, tmp, 0); minY = Math.min(minY, tmp[1]); maxY = Math.max(maxY, tmp[1]); minX = Math.min(minX, tmp[0]); maxX = Math.max(maxX, tmp[0]); }
     o.cx += W / 2 - (minX + maxX) / 2; o.cy += W / 2 - (minY + maxY) / 2;
     // Orbit paths: back (further than the star) and front runs, and the whole orbit for the hover highlight.
     o.paths = ORB.map((_, i) => {
       const back = new Path2D(), front = new Path2D(), all = new Path2D(), N = 160;
-      let prev = null;
+      let px = 0, py = 0;
       for (let k = 0; k <= N; k++) {
         orbitPoint(i, k / N * Math.PI * 2, tmp, 0);
-        const x = tmp[0], y = tmp[1], isBack = tmp[2] > 0;
-        if (k === 0) all.moveTo(x, y); else all.lineTo(x, y);
-        if (prev) { const p = isBack ? back : front; p.moveTo(prev.x, prev.y); p.lineTo(x, y); }
-        prev = { x, y, back: isBack };
+        const x = tmp[0], y = tmp[1];
+        if (k === 0) all.moveTo(x, y); else { all.lineTo(x, y); const p = tmp[2] > 0 ? back : front; p.moveTo(px, py); p.lineTo(x, y); }
+        px = x; py = y;
       }
       return { back, front, all };
     });
-    // Sprites: each planet at its largest on-screen size (in front, nearest), in device pixels. Built one planet per idle
-    // slot so no single task is long; a planet appears once its sprites are ready. A newer layout cancels an older build.
-    o.sprites = ORB.map(() => null);
-    o.rim = rimSprite(Math.ceil(9 * o.s * 1.6 * dpr));
-    const gen = (o.gen = (o.gen || 0) + 1), later = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 300 }) : (f) => setTimeout(f, 16);
-    const build = (i) => {
-      if (gen !== o.gen) return;
-      const p = ORB[i], rDev = p.r * o.s * 1.6 * dpr, pad = p.atm ? 1.35 : 1.08, half = Math.ceil(rDev * pad) + 1, list = [];
-      for (let j = 0; j < ORB_PHASES; j++) list.push(planetSprite(p, rDev, half, Math.PI * j / (ORB_PHASES - 1)));
-      o.sprites[i] = { list, half, rDev };
-      if (!o.raf) drawOrbit();
-      if (i < NP - 1) later(() => build(i + 1));
-    };
-    later(() => build(0));
-    // The star: a warm core and a soft glow.
-    const sr = Math.ceil(W * 0.11 * dpr), st = document.createElement('canvas'); st.width = st.height = sr * 2;
-    const sc = st.getContext('2d'), core = 0.2;
-    let g = sc.createRadialGradient(sr, sr, 0, sr, sr, sr);
-    g.addColorStop(0, 'rgba(242,184,102,0.32)'); g.addColorStop(0.35, 'rgba(242,184,102,0.08)'); g.addColorStop(1, 'rgba(242,184,102,0)');
-    sc.fillStyle = g; sc.fillRect(0, 0, sr * 2, sr * 2);
-    g = sc.createRadialGradient(sr, sr, 0, sr, sr, sr * core);
-    g.addColorStop(0, '#F1E9D8'); g.addColorStop(0.55, '#F5DDB0'); g.addColorStop(1, 'rgba(242,184,102,0)');
-    sc.fillStyle = g; sc.beginPath(); sc.arc(sr, sr, sr * core, 0, Math.PI * 2); sc.fill();
-    o.star = st; o.starR = sr / dpr;
     return true;
   }
 
-  // One planet, lit from +x in its own frame, with the lit side turned phase radians away from us (0 = full, pi = new):
-  // Lambert light with a soft terminator, a little ambient, a faint cool rim on the dark edge, and for two of them a thin
-  // atmosphere (a glow just outside the disc, on the lit side). Per pixel, once per size.
-  function planetSprite(p, rDev, half, phase) {
-    const cv = document.createElement('canvas'), n = half * 2; cv.width = cv.height = n;
-    const cx = cv.getContext('2d'), img = cx.createImageData(n, n), d = img.data;
-    const lx = Math.sin(phase), lz = Math.cos(phase);
-    for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
-      const u = (px + 0.5 - half) / rDev, v = (py + 0.5 - half) / rDev, rr = u * u + v * v, i4 = (py * n + px) * 4;
-      if (rr <= 1) {
-        const nz = Math.sqrt(1 - rr), lam = u * lx + nz * lz;
-        const t = Math.max(0, Math.min(1, (lam + 0.12) / 0.5)), lit = t * t * (3 - 2 * t);      // soft terminator
-        const shade = 0.22 + 0.74 * lit * (0.82 + 0.18 * nz);                                   // dark side keeps its tone; slight limb darkening
-        const rim = Math.pow(1 - nz, 2.5) * (1 - lit) * 0.42;                                    // faint rim on the dark edge
-        const edge = Math.min(1, (1 - Math.sqrt(rr)) * rDev + 0.5);                              // antialiased edge
-        d[i4] = Math.min(255, p.tone[0] * shade + 190 * rim); d[i4 + 1] = Math.min(255, p.tone[1] * shade + 200 * rim);
-        d[i4 + 2] = Math.min(255, p.tone[2] * shade + 215 * rim); d[i4 + 3] = 255 * edge;
-        if (p.atm && edge < 1) { // blend the atmosphere into the antialiased edge
-          const a = 0.35 * Math.max(0, u * lx + 0.35);
-          d[i4] += (p.atm[0] - d[i4]) * a * (1 - edge); d[i4 + 1] += (p.atm[1] - d[i4 + 1]) * a * (1 - edge); d[i4 + 2] += (p.atm[2] - d[i4 + 2]) * a * (1 - edge);
-        }
-      } else if (p.atm) {
-        const r = Math.sqrt(rr), f = 1 - (r - 1) / 0.35;
-        if (f > 0) {
-          const side = Math.max(0, (u / r) * lx + 0.25) / 1.25, a = f * f * side * (0.2 + 0.25 * Math.max(0, lz));
-          d[i4] = p.atm[0]; d[i4 + 1] = p.atm[1]; d[i4 + 2] = p.atm[2]; d[i4 + 3] = 255 * a;
-        }
-      }
-    }
-    cx.putImageData(img, 0, 0);
-    return cv;
-  }
-  // The hover rim: a thin amber edge, strongest on the side away from the star (-x), drawn scaled to the planet.
-  function rimSprite(rDev) {
-    const half = Math.ceil(rDev * 1.3) + 1, n = half * 2, cv = document.createElement('canvas'); cv.width = cv.height = n;
-    const cx = cv.getContext('2d'), img = cx.createImageData(n, n), d = img.data;
-    for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
-      const u = (px + 0.5 - half) / rDev, v = (py + 0.5 - half) / rDev, r = Math.sqrt(u * u + v * v), i4 = (py * n + px) * 4;
-      const ring = Math.exp(-Math.pow((r - 1.02) / 0.09, 2)), side = 0.3 + 0.7 * Math.max(0, -u / (r || 1));
-      d[i4] = 242; d[i4 + 1] = 184; d[i4 + 2] = 102; d[i4 + 3] = 255 * Math.min(1, ring * side);
-    }
-    cx.putImageData(img, 0, 0);
-    return { cv, half: half / rDev };
-  }
-
   function drawOrbit() {
-    const o = orbit, ctx = o.ctx, dpr = o.dpr, W = o.W, P = o.pos, ord = o.order;
+    const o = orbit, ctx = o.ctx, W = o.W, P = o.pos, ord = o.order;
     if (!W) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0);
     ctx.clearRect(0, 0, W, W);
-    // Back halves of the orbits.
     ctx.lineWidth = 1;
     for (let i = 0; i < NP; i++) { if (i === skHover) continue; ctx.strokeStyle = skHover >= 0 ? ORB_LINE.backDim : ORB_LINE.back; ctx.stroke(o.paths[i].back); }
     // Planets, sorted far to near (insertion sort in place).
-    for (let i = 0; i < NP; i++) {
-      ord[i] = i;
-      const cosPhase = orbitPoint(i, ORB[i].a0 + o.t * ORB[i].w, P, i * 6);
-      P[i * 6 + 5] = Math.round((1 - cosPhase) / 2 * (ORB_PHASES - 1));
-    }
-    for (let i = 1; i < NP; i++) { const v = ord[i]; let j = i - 1; while (j >= 0 && P[ord[j] * 6 + 2] < P[v * 6 + 2]) { ord[j + 1] = ord[j]; j--; } ord[j + 1] = v; }
+    for (let i = 0; i < NP; i++) { ord[i] = i; orbitPoint(i, ORB[i].a0 + o.t * ORB[i].w, P, i * 4); }
+    for (let i = 1; i < NP; i++) { const v = ord[i]; let j = i - 1; while (j >= 0 && P[ord[j] * 4 + 2] < P[v * 4 + 2]) { ord[j + 1] = ord[j]; j--; } ord[j + 1] = v; }
     let starDone = false;
     for (let n = 0; n < NP; n++) {
       const i = ord[n];
-      if (!starDone && P[i * 6 + 2] <= 0) { drawStar(); drawFront(); starDone = true; }
+      if (!starDone && P[i * 4 + 2] <= 0) { drawStar(); drawFront(); starDone = true; }
       drawPlanet(i);
     }
     if (!starDone) { drawStar(); drawFront(); }
     ctx.globalAlpha = 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  function drawStar() {
-    const o = orbit, ctx = o.ctx, r = o.starR;
-    ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0); ctx.globalAlpha = skHover >= 0 ? 0.75 : 1;
-    ctx.drawImage(o.star, o.cx - r, o.cy - r, r * 2, r * 2);
+  function drawStar() { // a slightly larger moonlight dot with a faint glow
+    const o = orbit, ctx = o.ctx, r = STAR_R * 1.4;
+    ctx.globalAlpha = skHover >= 0 ? 0.75 : 1;
+    ctx.fillStyle = 'rgba(241,233,216,0.18)'; ctx.beginPath(); ctx.arc(o.cx, o.cy, r * 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#F1E9D8'; ctx.beginPath(); ctx.arc(o.cx, o.cy, r, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
   function drawFront() { // front halves of the orbits, and the hovered one whole in amber
     const o = orbit, ctx = o.ctx;
-    ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0); ctx.lineWidth = 1;
+    ctx.lineWidth = 1;
     for (let i = 0; i < NP; i++) { if (i === skHover) continue; ctx.strokeStyle = skHover >= 0 ? ORB_LINE.frontDim : ORB_LINE.front; ctx.stroke(o.paths[i].front); }
     if (skHover >= 0) { ctx.strokeStyle = ORB_LINE.on; ctx.stroke(o.paths[skHover].all); }
   }
-  function drawPlanet(i) {
-    const o = orbit, ctx = o.ctx, P = o.pos, b = i * 6, dpr = o.dpr, sp = o.sprites[i];
-    if (!sp) return; // still being built
-    const k = P[b + 3], phase = P[b + 5];
-    const near = Math.max(0, Math.min(1, (1 - P[b + 2] / ORB[i].rad) / 2));              // 0 furthest .. 1 nearest
-    const scale = (k / 0.8) * (0.92 + 0.16 * near) / 1.6;                                // of the sprite's (largest) size
-    const r = sp.rDev / dpr * scale, h = sp.half / dpr * scale;                         // planet radius, sprite half-size
+  function drawPlanet(i) { // a star dot: nearer is larger and brighter; the hovered one amber with a soft glow (as in the hero sky)
+    const o = orbit, ctx = o.ctx, P = o.pos, b = i * 4;
+    const near = Math.max(0, Math.min(1, (1 - P[b + 2] / ORB[i].rad) / 2)); // 0 furthest .. 1 nearest
     const on = i === skHover, dim = skHover >= 0 && !on;
-    const ang = P[b + 4], ca = Math.cos(ang), sa = Math.sin(ang), x = P[b], y = P[b + 1];
-    ctx.setTransform(dpr * ca, dpr * sa, -dpr * sa, dpr * ca, dpr * x, dpr * y);
-    ctx.globalAlpha = (dim ? 0.4 : 1) * (0.72 + 0.28 * near);
-    ctx.drawImage(sp.list[phase], -h, -h, h * 2, h * 2);
-    if (ORB[i].ring) { // a thin ring: back half under the planet would need another pass; a light front arc reads well at this size
-      ctx.setTransform(dpr, 0, 0, dpr, dpr * x, dpr * y);
-      ctx.strokeStyle = on ? ORB_LINE.on : 'rgba(205,191,163,0.45)'; ctx.lineWidth = 0.8;
-      ctx.beginPath(); ctx.ellipse(0, 0, r * 2.1, r * 0.6, -0.35, -0.15, Math.PI + 0.15); ctx.stroke();
-      ctx.setTransform(dpr * ca, dpr * sa, -dpr * sa, dpr * ca, dpr * x, dpr * y);
-    }
-    if (on) { const rh = o.rim.half * r; ctx.globalAlpha = 0.9; ctx.drawImage(o.rim.cv, -rh, -rh, rh * 2, rh * 2); }
+    const r = STAR_R * (0.75 + 0.4 * near) * (on ? 1.3 : 1);
+    const x = P[b], y = P[b + 1];
+    if (on) { ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(242,184,102,0.2)'; ctx.beginPath(); ctx.arc(x, y, r * 2.8, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = on ? 1 : (dim ? 0.35 : 1) * (0.45 + 0.55 * near);
+    ctx.fillStyle = on ? AMBER : '#ECEAE4';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
