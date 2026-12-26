@@ -110,7 +110,7 @@
 
 <section id="education" class="sec">
 <h2 class="hd">Education</h2>
-<div class="row">
+<div class="row edu">
 <dl class="main facts">
 <dt class="meta">Degree</dt><dd class="txt strong">Bachelor of Computer Science, Data Science and AI specialisation, Monash University</dd>
 <dt class="meta">Expected</dt><dd class="txt strong">November 2028</dd>
@@ -149,7 +149,7 @@
 <span class="node" aria-hidden="true"></span>
 <div class="role-head"><h3>AI Trainee and Mini Project Manager</h3><p class="role-date">Mar to Jul 2026</p></div>
 <p class="org">Monash Deep Neuron</p>
-<p class="role-txt">My first time leading an ML project end to end, from scoping and data collection to training and deployment. I fine-tuned an ImageNet-pretrained ResNet18 with transfer learning to recognise Monash Clayton buildings from photos, lifting accuracy from 71% to 93% on a held-out test set. The lesson that stuck: with real-world image data, most of the work is in collection and cleaning. We shipped it as a Streamlit app students could actually use.</p>
+<p class="role-txt">My first time leading an ML project end to end, from data collection to deployment. I fine-tuned an ImageNet-pretrained ResNet18 to recognise Monash Clayton buildings, lifting accuracy from 71% to 93% on a held-out test set, and shipped it as a Streamlit app.</p>
 <p class="meta tools">PyTorch, ResNet18, transfer learning, Streamlit</p>
 <div class="shots">
 <a class="shot" href="assets/screenshots/lost-on-clayton-app.webp" target="_blank" rel="noopener"><img src="assets/screenshots/lost-on-clayton-app.webp" width="1600" height="865" loading="lazy" decoding="async" alt="Lost on Clayton Campus app: an uploaded photo of a building next to the prediction, Alan Finkel Building, at 100% confidence, with its location pinned on a campus map"></a>
@@ -160,7 +160,7 @@
 <span class="node" aria-hidden="true"></span>
 <div class="role-head"><h3>Scenario Engineer and Backend Developer</h3><p class="role-date">May to Jun 2026</p></div>
 <p class="org">Watt the Hack, AI/ML hackathon by MLAI</p>
-<p class="role-txt">I designed a challenge scenario for a 250-contestant AI/ML hackathon: a stochastic energy-market simulation with hidden regime-switching dynamics, volatile spot prices and FCAS ancillary rewards modelled on real AEMO mechanics. I embedded false signals and overlapping windows across 288 timesteps to reward probabilistic inference over overfitted rule-based strategies, and built the backend in Python with FastAPI, NumPy and Pandas. My reference strategy beat the rule-based baseline by 22%.</p>
+<p class="role-txt">I designed a challenge scenario for a 250-contestant AI/ML hackathon: a stochastic energy-market simulation with hidden regime-switching dynamics modelled on real AEMO mechanics. I built the backend in FastAPI, and my reference strategy beat the rule-based baseline by 22%.</p>
 <p class="meta tools">Python, FastAPI, NumPy, Pandas</p>
 <div class="shots">
 <a class="shot" href="assets/screenshots/watt-the-hack-1.webp" target="_blank" rel="noopener"><img src="assets/screenshots/watt-the-hack-1.webp" width="1600" height="1157" loading="lazy" decoding="async" alt="Watt the Hack simulator: cost breakdown across grid, penalties, battery, diesel, FCAS and carbon above a city grid linking solar, diesel and battery to 62 MW of demand"></a>
@@ -172,16 +172,16 @@
 <span class="node" aria-hidden="true"></span>
 <div class="role-head"><h3>Data Science Project Team Member</h3><p class="role-date">Oct 2025 to Mar 2026</p></div>
 <p class="org">Biological Observation Monash (BiOM)</p>
-<p class="role-txt">I ran exploratory data analysis on 160,000+ biological observation records, surfacing 5+ structural data-quality issues that fed directly into platform architecture decisions. I also built a reproducible batch-processing pipeline for audio recordings of 80+ species across three years, cutting storage and processing time by 83%.</p>
+<p class="role-txt">I ran exploratory analysis on 160,000+ biological observation records, surfacing data-quality issues that shaped the platform's architecture. I also built a batch-processing pipeline for audio recordings of 80+ species that cut storage and processing time by 83%.</p>
 </li>
 </ol>
 </div>
 <h3 class="teach-hd">Teaching and community</h3>
 <ul class="teach">
 <li><span class="teach-name">VCE Chemistry Tutor (independent)</span><span class="txt">30+ students, with the median grade rising from 72% to 91%.</span></li>
-<li><span class="teach-name">Events Lead<span class="meta">BiOM, September 2025 to March 2026</span></span><span class="txt">Planned and ran onboarding, social and team events, and wrote handover docs for the next coordinator.</span></li>
-<li><span class="teach-name">Programming Bootcamp Tutor<span class="meta">Faculty of IT, Monash, February 2026</span></span><span class="txt">One of 42 tutors at a 250-person Python bootcamp; my six beginners finished every exercise.</span></li>
-<li><span class="teach-name">Community<span class="meta">Monash Deep Neuron, 2026</span></span><span class="txt">Restructured our Discord across branches and proposed a social team with 20 planned events.</span></li>
+<li><span class="teach-name">Events Lead<span class="sr">, </span><span class="meta">BiOM, September 2025 to March 2026</span></span><span class="txt">Planned and ran onboarding, social and team events, and wrote handover docs for the next coordinator.</span></li>
+<li><span class="teach-name">Programming Bootcamp Tutor<span class="sr">, </span><span class="meta">Faculty of IT, Monash, February 2026</span></span><span class="txt">One of 42 tutors at a 250-person Python bootcamp; my six beginners finished every exercise.</span></li>
+<li><span class="teach-name">Community<span class="sr">, </span><span class="meta">Monash Deep Neuron, 2026</span></span><span class="txt">Restructured our Discord across branches and proposed a social team with 20 planned events.</span></li>
 </ul>
 </div>
 </section>
@@ -234,9 +234,7 @@
 <div><dt>Languages</dt><dd class="txt">Python, R, Java, JavaScript, SQL</dd></div>
 <div><dt>Machine learning</dt><dd class="txt">PyTorch, Scikit-learn, XGBoost, SHAP, Hugging Face, LangChain, RAG, NLP, computer vision, pose estimation, transfer learning, forecasting</dd></div>
 <div><dt>Data and tools</dt><dd class="txt">Pandas, NumPy, Matplotlib, Plotly, Tableau, R Shiny, Streamlit, FastAPI, PostgreSQL, ChromaDB, Git, Notion</dd></div>
-<div><dt>AI tools</dt><dd class="txt">ChatGPT, Claude, Google Gemini, Google Colab</dd></div>
 <div><dt>Teaching</dt><dd class="txt">Workshops, live demonstrations, one-on-one and small-group teaching, onboarding, mentoring</dd></div>
-<div><dt>Responsible AI</dt><dd class="txt">AI ethics, legal risks, model limitations</dd></div>
 </dl>
 <div class="side orbit-side"><div class="orbit-box"><canvas id="orbit3d" aria-hidden="true"></canvas></div></div>
 </div>
@@ -251,7 +249,7 @@
 <h2 class="hd">Contact</h2>
 <div>
 <p class="statement">If you're working on computer vision, machine learning or data problems worth solving, I'd love to chat.</p>
-<p class="email"><a class="link" href="mailto:naychimh1221@gmail.com">naychimh1221@gmail.com</a></p>
+<p class="email"><a class="email-link" href="mailto:naychimh1221@gmail.com">naychimh1221@gmail.com</a><button type="button" class="copy-btn" id="copy-email" data-copy="naychimh1221@gmail.com" aria-label="Copy email address" hidden>Copy</button><span class="sr" id="copy-status" aria-live="polite"></span></p>
 <p class="links contact-links">
 <a class="link" href="https://www.linkedin.com/in/nay-chi-m-612005355/" target="_blank" rel="noopener">LinkedIn<span class="arr" aria-hidden="true">↗</span></a>
 <a class="link" href="https://github.com/nayc-599" target="_blank" rel="noopener">GitHub<span class="arr" aria-hidden="true">↗</span></a>

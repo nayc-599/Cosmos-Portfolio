@@ -634,11 +634,11 @@
     { r: 4.2, tone: [154, 160, 168], atm: null },             // Languages: cool grey
     { r: 6.4, tone: [127, 147, 173], atm: [168, 190, 214] },  // Machine learning: dusty blue, with an atmosphere
     { r: 5.6, tone: [205, 191, 163], atm: null, ring: true }, // Data and tools: pale sand, with a thin ring
-    { r: 3.8, tone: [140, 144, 151], atm: null },             // AI tools: darker cool grey
     { r: 5.0, tone: [138, 151, 166], atm: [176, 190, 204] },  // Teaching: slate, with an atmosphere
-    { r: 3.4, tone: [168, 161, 150], atm: null },             // Responsible AI: warm grey
   ];
-  ORB.forEach((o, i) => { o.rad = 0.3 + i * 0.13; o.tx = 0.15 + i * 0.22; o.tz = i * 0.55; o.a0 = i * 1.9 + 0.8; o.w = (Math.PI * 2) / (46 + i * 14); });
+  ORB.forEach((o, i) => { o.rad = 0.3 + i * 0.65 / (ORB.length - 1); /* the same spread for any count */
+    o.tx = 0.15 + i * 0.22; o.tz = i * 0.55; o.a0 = i * 1.9 + 0.8; o.w = (Math.PI * 2) / (46 + i * 14); });
+  const NP = ORB.length;
   const ORB_CV = Math.cos(0.5), ORB_SV = Math.sin(0.5);
   const ORB_LINE = { back: 'rgba(236,234,228,0.055)', front: 'rgba(236,234,228,0.14)', backDim: 'rgba(236,234,228,0.03)', frontDim: 'rgba(236,234,228,0.06)', on: 'rgba(242,184,102,0.55)' };
   let orbit = null, skHover = -1;
@@ -650,7 +650,7 @@
     const box = c.parentElement;
     orbit = { c, ctx, box, W: 0, dpr: 1, cx: 0, cy: 0, R: 0, s: 1, t: 0, last: 0, raf: 0, seen: false,
       paths: [], sprites: [], rim: null, star: null, starR: 0,
-      pos: new Float64Array(6 * 6), order: new Int8Array(6) }; // per planet: x, y, depth z, perspective k, light angle, phase index
+      pos: new Float64Array(NP * 6), order: new Int8Array(NP) }; // per planet: x, y, depth z, perspective k, light angle, phase index
     $$('dl.skills > div').forEach((row, i) => {
       row.addEventListener('mouseenter', () => { skHover = i; row.classList.add('is-on'); if (!orbit.raf) drawOrbit(); });
       row.addEventListener('mouseleave', () => { skHover = -1; row.classList.remove('is-on'); if (!orbit.raf) drawOrbit(); });
@@ -697,7 +697,7 @@
     o.cx = W / 2; o.cy = W / 2;
     const tmp = new Float64Array(6);
     let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
-    for (let i = 0; i < 6; i++) for (let k = 0; k < 120; k++) { orbitPoint(i, k / 120 * Math.PI * 2, tmp, 0); minY = Math.min(minY, tmp[1]); maxY = Math.max(maxY, tmp[1]); minX = Math.min(minX, tmp[0]); maxX = Math.max(maxX, tmp[0]); }
+    for (let i = 0; i < NP; i++) for (let k = 0; k < 120; k++) { orbitPoint(i, k / 120 * Math.PI * 2, tmp, 0); minY = Math.min(minY, tmp[1]); maxY = Math.max(maxY, tmp[1]); minX = Math.min(minX, tmp[0]); maxX = Math.max(maxX, tmp[0]); }
     o.cx += W / 2 - (minX + maxX) / 2; o.cy += W / 2 - (minY + maxY) / 2;
     // Orbit paths: back (further than the star) and front runs, and the whole orbit for the hover highlight.
     o.paths = ORB.map((_, i) => {
@@ -714,7 +714,7 @@
     });
     // Sprites: each planet at its largest on-screen size (in front, nearest), in device pixels. Built one planet per idle
     // slot so no single task is long; a planet appears once its sprites are ready. A newer layout cancels an older build.
-    o.sprites = [null, null, null, null, null, null];
+    o.sprites = ORB.map(() => null);
     o.rim = rimSprite(Math.ceil(9 * o.s * 1.6 * dpr));
     const gen = (o.gen = (o.gen || 0) + 1), later = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 300 }) : (f) => setTimeout(f, 16);
     const build = (i) => {
@@ -723,7 +723,7 @@
       for (let j = 0; j < ORB_PHASES; j++) list.push(planetSprite(p, rDev, half, Math.PI * j / (ORB_PHASES - 1)));
       o.sprites[i] = { list, half, rDev };
       if (!o.raf) drawOrbit();
-      if (i < 5) later(() => build(i + 1));
+      if (i < NP - 1) later(() => build(i + 1));
     };
     later(() => build(0));
     // The star: a warm core and a soft glow.
@@ -791,16 +791,16 @@
     ctx.clearRect(0, 0, W, W);
     // Back halves of the orbits.
     ctx.lineWidth = 1;
-    for (let i = 0; i < 6; i++) { if (i === skHover) continue; ctx.strokeStyle = skHover >= 0 ? ORB_LINE.backDim : ORB_LINE.back; ctx.stroke(o.paths[i].back); }
+    for (let i = 0; i < NP; i++) { if (i === skHover) continue; ctx.strokeStyle = skHover >= 0 ? ORB_LINE.backDim : ORB_LINE.back; ctx.stroke(o.paths[i].back); }
     // Planets, sorted far to near (insertion sort in place).
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < NP; i++) {
       ord[i] = i;
       const cosPhase = orbitPoint(i, ORB[i].a0 + o.t * ORB[i].w, P, i * 6);
       P[i * 6 + 5] = Math.round((1 - cosPhase) / 2 * (ORB_PHASES - 1));
     }
-    for (let i = 1; i < 6; i++) { const v = ord[i]; let j = i - 1; while (j >= 0 && P[ord[j] * 6 + 2] < P[v * 6 + 2]) { ord[j + 1] = ord[j]; j--; } ord[j + 1] = v; }
+    for (let i = 1; i < NP; i++) { const v = ord[i]; let j = i - 1; while (j >= 0 && P[ord[j] * 6 + 2] < P[v * 6 + 2]) { ord[j + 1] = ord[j]; j--; } ord[j + 1] = v; }
     let starDone = false;
-    for (let n = 0; n < 6; n++) {
+    for (let n = 0; n < NP; n++) {
       const i = ord[n];
       if (!starDone && P[i * 6 + 2] <= 0) { drawStar(); drawFront(); starDone = true; }
       drawPlanet(i);
@@ -818,7 +818,7 @@
   function drawFront() { // front halves of the orbits, and the hovered one whole in amber
     const o = orbit, ctx = o.ctx;
     ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0); ctx.lineWidth = 1;
-    for (let i = 0; i < 6; i++) { if (i === skHover) continue; ctx.strokeStyle = skHover >= 0 ? ORB_LINE.frontDim : ORB_LINE.front; ctx.stroke(o.paths[i].front); }
+    for (let i = 0; i < NP; i++) { if (i === skHover) continue; ctx.strokeStyle = skHover >= 0 ? ORB_LINE.frontDim : ORB_LINE.front; ctx.stroke(o.paths[i].front); }
     if (skHover >= 0) { ctx.strokeStyle = ORB_LINE.on; ctx.stroke(o.paths[skHover].all); }
   }
   function drawPlanet(i) {
@@ -841,6 +841,20 @@
     }
     if (on) { const rh = o.rim.half * r; ctx.globalAlpha = 0.9; ctx.drawImage(o.rim.cv, -rh, -rh, rh * 2, rh * 2); }
     ctx.globalAlpha = 1;
+  }
+
+  /* ---------- Contact: copy the email ---------- */
+  const copyBtn = $('#copy-email');
+  if (copyBtn && navigator.clipboard && window.isSecureContext) {
+    copyBtn.hidden = false;
+    let copyTm = 0;
+    copyBtn.addEventListener('click', () => {
+      navigator.clipboard.writeText(copyBtn.dataset.copy).then(() => {
+        copyBtn.textContent = 'Copied'; copyBtn.classList.add('is-done'); $('#copy-status').textContent = 'Email address copied';
+        clearTimeout(copyTm);
+        copyTm = setTimeout(() => { copyBtn.textContent = 'Copy'; copyBtn.classList.remove('is-done'); $('#copy-status').textContent = ''; }, 1500);
+      }).catch(() => {});
+    });
   }
 
   /* ---------- Experience astronaut: wide screens only. Nothing of it loads until the section is about a screen away. ---------- */
