@@ -220,6 +220,44 @@
   const lenAt = (t) => Math.max(0, Math.min(1, t)) * litLen;
   const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
   const LIGHT_IN = 0.04; // a star lights over the last 4% of the line's length before it
+  // Dimension shift (the hidden comic mode): G, or three clicks on the moon, toggles html.comic, for this page view only.
+  // A 3-frame glitch (html.dim-glitch, 250 ms on twos) covers the swap, which lands on its second frame. Reduced motion: an
+  // instant swap. The astronaut and the project chart listen for comicchange.
+  const root = document.documentElement;
+  let comicTm = 0, swapTm = 0;
+  function toggleComic() {
+    const on = !root.classList.contains('comic');
+    const swap = () => { root.classList.toggle('comic', on); document.dispatchEvent(new CustomEvent('comicchange', { detail: { on } })); };
+    clearTimeout(comicTm); clearTimeout(swapTm);
+    if (reduce) { root.classList.remove('dim-glitch'); swap(); return; }
+    root.classList.remove('dim-glitch'); void root.offsetWidth; root.classList.add('dim-glitch');
+    swapTm = setTimeout(swap, 84);
+    comicTm = setTimeout(() => root.classList.remove('dim-glitch'), 260);
+  }
+  const isField = (el) => el && el.closest && (el.isContentEditable || el.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !isField(e.target)) toggleComic();
+  });
+  // The moon: only its visible top (the rest is masked off) counts, and not when the click is on a link or control.
+  const moonEl = $('.moon');
+  const onMoon = (e) => {
+    if (!moonEl || (e.target.closest && e.target.closest('a, button, input, textarea, select, label'))) return false;
+    const r = moonEl.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    return dx * dx + dy * dy <= (r.width / 2) * (r.width / 2) && e.clientY - r.top <= r.height * 0.3;
+  };
+  let moonClicks = [];
+  document.addEventListener('mousedown', (e) => { if (e.detail > 1 && onMoon(e)) e.preventDefault(); }); // no text selection on the multi-click
+  document.addEventListener('click', (e) => {
+    if (!onMoon(e)) return;
+    const now = performance.now();
+    moonClicks = moonClicks.filter((t) => now - t < 1200); moonClicks.push(now);
+    if (moonClicks.length >= 3) { moonClicks = []; toggleComic(); }
+  });
+
+  // The active star's colour: amber, or cyan in the comic mode (the dimension shift)
+  const ACC_AMBER = [242, 184, 102], ACC_CYAN = [46, 230, 245];
+  let ACC = root.classList.contains('comic') ? ACC_CYAN : ACC_AMBER;
+  document.addEventListener('comicchange', (e) => { ACC = e.detail.on ? ACC_CYAN : ACC_AMBER; paintChart(); });
 
   // From pos: the line's tip, each star lighting as the tip reaches it, the active highlight following the nearest project.
   // (Reduced motion: pos only takes whole values, so the line jumps from project to project.) The label changes with idx,
@@ -238,9 +276,9 @@
       s.width = s.height = d.toFixed(2) + 'px';
       // fill: dim (0.55) -> lit (0.9) -> hover (solid) -> amber when active
       const al = Math.min(1, 0.55 + 0.35 * lit + 0.45 * hv + act);
-      s.background = 'rgba(' + Math.round(236 + 6 * act) + ',' + Math.round(234 - 50 * act) + ',' + Math.round(228 - 126 * act) + ',' + al.toFixed(3) + ')';
-      const g = (0.35 * lit * (1 - act)).toFixed(3);
-      s.boxShadow = '0 0 0 5px rgba(242,184,102,' + (0.18 * act).toFixed(3) + '), 0 0 18px rgba(242,184,102,' + (0.8 * act).toFixed(3) + '), 0 0 7px rgba(242,184,102,' + g + ')';
+      s.background = 'rgba(' + Math.round(236 + (ACC[0] - 236) * act) + ',' + Math.round(234 + (ACC[1] - 234) * act) + ',' + Math.round(228 + (ACC[2] - 228) * act) + ',' + al.toFixed(3) + ')';
+      const g = (0.35 * lit * (1 - act)).toFixed(3), A = 'rgba(' + ACC.join(',') + ',';
+      s.boxShadow = '0 0 0 5px ' + A + (0.18 * act).toFixed(3) + '), 0 0 18px ' + A + (0.8 * act).toFixed(3) + '), 0 0 7px ' + A + g + ')';
       b.setAttribute('aria-current', i === idx ? 'true' : 'false');
     });
     const shown = hover >= 0 ? hover : idx;

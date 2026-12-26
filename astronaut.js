@@ -17,6 +17,7 @@ const MIN_ROOM = 320;                     // below this much free space to the r
 const RAIL_LIFT = 0.32;                   // the rail starts this many canvas heights above the timeline: the helmet's top
                                           // then lines up with the top of the "Experience" heading at p = 0
 const DPR_MAX = 1.25;
+const INK = 0x06070b, OUTLINE_PX = 2;    // comic mode: the ink outline's colour and width on screen
 const FAR_MS = 30000;                     // dispose after this long away from the section
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
 
@@ -1008,6 +1009,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (s.scrollDirty) { s.scrollDirty = false; readProgress(s); }
       // Not triggered (or reset): nothing runs; the last frame stays on the canvas while it fades out.
       if (!s.shown && s.pOverride == null) { showClass(s, false); s.lastNow = 0; return; } // (the dev tuner's scrub still draws)
+      if (s.hold) { s.lastNow = 0; s.raf = requestAnimationFrame(s.loop); return; } // toon shaders compiling: keep the last frame
       const t = (now - s.t0) / 1000;
       if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } showClass(s, true); return; }
       // the sequence clock: only while frames are drawn (a stalled frame counts as at most 50 ms)
@@ -1019,6 +1021,77 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.raf = requestAnimationFrame(s.loop);
     };
     s.raf = requestAnimationFrame(s.loop);
+  }
+
+  // Dimension shift (main.js toggles html.comic): cartoon shading. Every mesh of the figure and the laptop swaps to a
+  // MeshToonMaterial (3 flat tones, same colours and maps) and gets an ink outline: an inverted hull, the same geometry
+  // (and skeleton) drawn back faces only, pushed out along its normals before skinning, OUTLINE_PX on screen. Built on
+  // the first switch; its shaders are compiled (in parallel, off the main thread where supported) while the last frame
+  // stays on the canvas, so the switch never stalls a frame. Switching back restores the original materials.
+  function buildToon(s) {
+    const grad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+    grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.generateMipmaps = false; grad.needsUpdate = true;
+    const toToon = (m) => {
+      if (m === s.glow) return m; // the screen keeps its glow (and its flicker)
+      const t = new THREE.MeshToonMaterial({ color: m.color ? m.color.clone() : new THREE.Color(0xffffff), map: m.map || null, gradientMap: grad,
+        normalMap: m.normalMap || null, emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0), emissiveMap: m.emissiveMap || null,
+        emissiveIntensity: m.emissiveIntensity ?? 1, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side });
+      t.vertexColors = m.vertexColors;
+      return t;
+    };
+    const meshes = [];
+    s.model.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    s.laptop.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    const toon = { grad, swaps: [], inks: [] };
+    for (const o of meshes) {
+      const orig = o.material, list = Array.isArray(orig) ? orig : [orig], tm = list.map(toToon);
+      toon.swaps.push({ o, orig, toon: Array.isArray(orig) ? tm : tm[0] });
+      const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+      const w = { value: 0 };
+      ink.onBeforeCompile = (sh) => {
+        sh.uniforms.uInk = w;
+        sh.vertexShader = 'uniform float uInk;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize( normal ) * uInk;');
+      };
+      ink.customProgramCacheKey = () => 'ink-hull';
+      let hull;
+      if (o.isSkinnedMesh) { hull = new THREE.SkinnedMesh(o.geometry, ink); hull.bindMode = o.bindMode; hull.bind(o.skeleton, o.bindMatrix); }
+      else hull = new THREE.Mesh(o.geometry, ink);
+      hull.frustumCulled = false; hull.visible = false; hull.userData.hull = true;
+      o.add(hull); // a child at identity: the same transform as the mesh
+      toon.inks.push({ hull, ink, w, o });
+    }
+    return toon;
+  }
+  function applyToon(s, on) {
+    const T = s.toon;
+    for (const x of T.swaps) x.o.material = on ? x.toon : x.orig;
+    // outline width: OUTLINE_PX on screen, in each mesh's own units (s.bobAmp / BOB_PX is world units per screen px)
+    s.scene.updateMatrixWorld();
+    const wpp = s.bobAmp > 0 ? s.bobAmp / BOB_PX : s.worldPerFramePx;
+    for (const x of T.inks) {
+      x.hull.visible = on;
+      if (!on) continue;
+      // geometry units to world. A skinned vertex reaches the world through bone.matrixWorld * boneInverse * bindMatrix
+      // (attached mode), so its scale is theirs, not the mesh's.
+      const o = x.o, sk = o.isSkinnedMesh && o.skeleton;
+      const k = sk && sk.bones.length ? sk.bones[0].matrixWorld.getMaxScaleOnAxis() * sk.boneInverses[0].getMaxScaleOnAxis() * o.bindMatrix.getMaxScaleOnAxis()
+        : o.matrixWorld.getMaxScaleOnAxis();
+      x.w.value = OUTLINE_PX * wpp / Math.max(1e-9, k);
+    }
+  }
+  async function setComic(s, on) {
+    if (s.comic === on) return;
+    s.comic = on;
+    if (on && !s.toon) {
+      s.toon = buildToon(s);
+      applyToon(s, true);
+      const lv = s.laptop.visible; s.laptop.visible = true; s.hold = true; // compile with the laptop in, nothing drawn meanwhile
+      await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
+      s.laptop.visible = lv; s.hold = false;
+      if (st !== s) return;
+      if (!s.comic) applyToon(s, false); // switched back while compiling
+    } else if (s.toon) applyToon(s, on);
+    s.dirty = true; kick(s);
   }
 
   function showClass(s, on) { if (s.classIn !== on) { s.classIn = on; s.link.classList.toggle('is-in', on); } }
@@ -1038,6 +1111,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     on(s.link, 'pointerenter', () => { s.hovering = true; kick(s); });
     on(s.link, 'pointerleave', () => { s.hovering = false; kick(s); });
     if (!reduce) on(window, 'pointermove', (e) => { s.px = e.clientX; s.py = e.clientY; s.pMoved = true; }, { passive: true });
+    on(document, 'comicchange', (e) => setComic(s, e.detail.on));
+    if (document.documentElement.classList.contains('comic')) setComic(s, true); // switched before it loaded
     on(document, 'visibilitychange', () => {
       if (document.hidden) { if (s.raf) cancelAnimationFrame(s.raf); s.raf = 0; } else kick(s);
     });
@@ -1046,7 +1121,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   function disposeScene(root) {
     root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
+      if (o.isSkinnedMesh && o.skeleton && !o.userData.hull) o.skeleton.dispose();
       const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of mats) {
         for (const key of Object.keys(m)) { const val = m[key]; if (val && val.isTexture) val.dispose(); }
@@ -1061,6 +1136,10 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     if (s.io) s.io.disconnect();
     for (const [el, ev, fn, o] of s.listeners) el.removeEventListener(ev, fn, o);
     s.canvas.removeEventListener('webglcontextlost', s.onLost);
+    if (s.toon) { // whichever set is not in the scene, and the hulls' materials
+      for (const x of s.toon.swaps) for (const m of [].concat(x.o.material === x.toon ? x.orig : x.toon)) if (m !== s.glow) m.dispose();
+      s.toon.grad.dispose();
+    }
     disposeScene(s.scene);
     s.renderer.dispose();
     try { s.renderer.forceContextLoss(); } catch (e) { /* ignore */ }

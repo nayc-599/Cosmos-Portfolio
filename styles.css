@@ -376,6 +376,34 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 .moon::before { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: 50%; background: radial-gradient(circle at 50% 45%, rgba(11,13,18,0) 52%, rgba(11,13,18,0.5) 100%); }
 .moon { -webkit-mask-image: linear-gradient(#000 9%, rgba(0,0,0,0.45) 19%, transparent 30%); mask-image: linear-gradient(#000 9%, rgba(0,0,0,0.45) 19%, transparent 30%); }
 .site-footer { position: absolute; left: var(--inset); right: var(--inset); bottom: 28px; z-index: 3; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.site-footer .hint { position: absolute; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: 0.6; white-space: nowrap; }
+@media (hover: none) and (pointer: coarse) { .site-footer .hint { display: none; } } /* no keyboard; the moon still works */
+
+/* Dimension shift (the hidden comic mode): G, or three clicks on the moon, toggles html.comic for this page view (main.js).
+   Halftone dots over the background; cyan and magenta take over from amber for links, headings and the timelines; headings
+   and the name get a misregistered cyan and magenta shadow; the astronaut goes to toon shading with an ink outline
+   (astronaut.js). Each way, a 3-frame glitch (html.dim-glitch) covers the swap; none under reduced motion. */
+html.comic { --amber: var(--cyan, #2EE6F5); }
+html.comic body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(circle, rgba(46,230,245,0.11) 0 1px, transparent 1.6px) 0 0 / 7px 7px,
+    radial-gradient(circle, rgba(255,46,136,0.08) 0 1px, transparent 1.6px) 3.5px 3.5px / 7px 7px; }
+html.comic .hd { color: var(--magenta, #FF2E88); text-shadow: 3px 2px 0 var(--cyan, #2EE6F5); }
+html.comic .name { text-shadow: -3px 0 0 var(--cyan, #2EE6F5), 3px 1px 0 var(--magenta, #FF2E88); }
+html.comic .tl-line { background: linear-gradient(var(--magenta, #FF2E88), rgba(255,46,136,0.5) 30%); }
+html.comic .node.is-current { background: var(--magenta, #FF2E88) !important; box-shadow: 0 0 0 5px rgba(255,46,136,0.18), 0 0 16px rgba(255,46,136,0.7); }
+html.comic .now { color: var(--magenta, #FF2E88); }
+html.comic .now::before { background: var(--magenta, #FF2E88); }
+html.comic .nav a[aria-current="true"] .dot { box-shadow: 0 0 0 4px rgba(46,230,245,0.18), 0 0 14px rgba(46,230,245,0.75); }
+html.comic #path-lit { stroke: var(--cyan, #2EE6F5); }
+html.comic ::selection { background: var(--magenta, #FF2E88); color: #fff; }
+html.dim-glitch body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; mix-blend-mode: screen;
+  animation: dim-glitch 250ms step-end 1 both; }
+@keyframes dim-glitch {
+  0% { background: linear-gradient(transparent 8%, rgba(46,230,245,0.4) 8% 10%, transparent 10% 22%, rgba(255,46,136,0.38) 22% 25%, transparent 25% 37%, rgba(46,230,245,0.32) 37% 38%, transparent 38% 51%, rgba(255,46,136,0.4) 51% 55%, transparent 55% 66%, rgba(46,230,245,0.36) 66% 68%, transparent 68% 80%, rgba(255,46,136,0.3) 80% 81%, transparent 81% 90%, rgba(46,230,245,0.38) 90% 93%, transparent 93%); }
+  33.3% { background: linear-gradient(transparent 4%, rgba(255,46,136,0.4) 4% 7%, transparent 7% 15%, rgba(46,230,245,0.38) 15% 16%, transparent 16% 29%, rgba(255,46,136,0.32) 29% 33%, transparent 33% 44%, rgba(46,230,245,0.4) 44% 46%, transparent 46% 58%, rgba(255,46,136,0.36) 58% 59%, transparent 59% 71%, rgba(46,230,245,0.36) 71% 75%, transparent 75% 86%, rgba(255,46,136,0.3) 86% 88%, transparent 88%); }
+  66.6% { background: linear-gradient(transparent 26%, rgba(46,230,245,0.26) 26% 28%, transparent 28% 57%, rgba(255,46,136,0.26) 57% 59%, transparent 59% 77%, rgba(46,230,245,0.22) 77% 78%, transparent 78%); }
+  100% { background: none; }
+}
 
 /* Phones */
 @media (max-width: 860px) {
