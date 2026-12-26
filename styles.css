@@ -244,6 +244,18 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 .astro { --astro-w: 340px; --astro-h: 460px; position: sticky; top: max(96px, calc(50vh - (var(--astro-h) + 45px) / 2)); display: block; pointer-events: auto;
   border-radius: 8px; opacity: 0; transition: opacity 400ms ease; }
 .astro.is-in { opacity: 1; }
+/* Arrival: it glitches in rather than fading. Adding is-in snaps it on (it still fades out) and the canvas splits into cyan
+   and magenta silhouettes (drop-shadows of the figure) for 3 frames on twos, then snaps into place. */
+@media (prefers-reduced-motion: no-preference) {
+  .astro.is-in { transition: none; }
+  .astro.is-in canvas { animation: astro-glitch 250ms step-end 1; }
+}
+@keyframes astro-glitch {
+  0% { filter: drop-shadow(-7px 0 0 var(--cyan, #2EE6F5)) drop-shadow(7px 1px 0 var(--magenta, #FF2E88)); transform: translateX(2px); }
+  33.3% { filter: drop-shadow(5px -1px 0 var(--cyan, #2EE6F5)) drop-shadow(-5px 1px 0 var(--magenta, #FF2E88)); transform: translateX(-2px); }
+  66.6% { filter: drop-shadow(-2px 0 0 var(--cyan, #2EE6F5)) drop-shadow(2px 0 0 var(--magenta, #FF2E88)); transform: none; }
+  100% { filter: none; transform: none; }
+}
 .astro:hover { text-decoration: none; }
 .astro:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
 .astro canvas { display: block; width: var(--astro-w); height: var(--astro-h); }

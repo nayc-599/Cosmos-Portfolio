@@ -25,7 +25,7 @@ const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1
 const TRIGGER = 0.15, UNTRIGGER_PX = 8;
 // The sequence, in seconds since the trigger (its clock only runs while it is being drawn, so off screen it waits). One
 // thing after another; nothing overlaps the wave:
-//   0-0.4 fade in (CSS), float pose, facing the reader. 0.4-3.0 Celestial Journey's wave, 1.5 cycles, to the end; the rest
+//   0-0.4 glitch in (CSS), float pose, facing the reader. 0.4-3.0 Celestial Journey's wave on twos, 1.5 cycles, to the end; the rest
 //   of the body holds the float pose (its drift and the bob only). 3.0-3.6 the arm comes down to the side.
 //   3.6-5.6 the whole body settles, lean back and float up: 3.6-3.9 a small dip (root down 1.5 cm, torso curling 3 deg
 //   forward, knees giving a little); 3.9-4.7 the torso leans back 12 deg, the hips flex and the legs swing up into the seat
@@ -35,13 +35,14 @@ const TRIGGER = 0.15, UNTRIGGER_PX = 8;
 //   5.2-6.2 a closed laptop drifts in from the right edge and is lowered onto the settled thighs (they give 2-3 deg as it
 //   lands). 5.9-6.5 both hands take it, palm down on its front half, about a hand-width apart. 6.7-7.8 the far (right)
 //   hand steadies the base from its side while the near (left) hand goes to the middle of the lid's front edge and lifts
-//   it, following the edge round its arc, 0-100 deg, ease-out with a 2 deg settle; the screen lights up past 45 deg; the
+//   it, following the edge round its arc, 0-100 deg, ease-out with a 2 deg settle; the screen flickers on past 45 deg (cyan, magenta, cyan, seen in the visor); the
 //   head follows the lid up and settles on the screen. 7.9-8.4 both hands go onto the keys; from 8.5 typing and the
 //   settled idle (bursts of typing, breathing, a slow noise sway, the occasional head lift).
 // Every hand on the laptop: palm down, fingers forward (toward the hinge), thumb toward the middle, the arm by IK, the
 // wrist within its limits (see limitWrist()).
 // Every chain runs through a spring (see spring()): the sequence sets targets, the springs make the motion.
 const T_WAVE_IN = [0.4, 1.0], T_WAVE_OUT = [3.0, 3.6], WAVE_CYCLES = 1.5, T_WAVE_FULL = [0.4, 3.0];
+const WAVE_STEP_FPS = 12;                 // the wave plays on twos
 const T_DRIFT = [5.2, 5.9], T_TYPE = [8.5, 9.1], T_SETTLED = [8.4, 8.9], T_CHECK = 8.9; // T_CHECK: ?pose=1 checks from here
 const T_END = 9.5;                        // everything after this is the idle loop
 const HAND_WARN_CM = 3;                   // ?pose=1: warn when a hand is further than this from its keyboard target
@@ -159,6 +160,9 @@ const KEY_ROLL = 20, KEY_CLEAR = 0.005;
 // the near hand on the lid while it is low: fingers turned LID_YAW deg in toward the middle (the hand along the front edge,
 // from its own side) and LID_PITCH deg down; a forward-pointing hand there would have its wrist in the belly (the laptop's
 // front edge is about 4 cm from it). They come round to forward as the lid rises past 30-70 deg.
+const VISOR_REFL = [0, 14, 21.5];         // head-local: the middle of the visor, for the screen's flicker reflected in it
+// When the lid first passes 45 deg (sequence time), for the screen's flicker.
+const Q_LIT = (() => { let q = CH.lid.a; while (q < 8 && LID_DEG * spring(CH.lid, q) < 45) q += 0.005; return q; })();
 const LID_YAW = 85, LID_PITCH = 10;
 const REACH_LAG = [0, 0.15, 0.25], REACH_HIGH = 1.0, REACH_OFF = 0.08;  // shoulder, elbow, wrist; the reach's curve: control point this high (laptop units)                                   // shoulder, elbow, wrist
 // The catch: the laptop arrives with a little speed and carries on CATCH_CM past the hands, a damped spring (CATCH_Z,
@@ -263,11 +267,12 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       place(g);
       // Get everything onto the GPU before the first frame, in small idle-time pieces: textures one at a time, then the
       // shaders compiled in parallel (KHR_parallel_shader_compile). A first render() with nothing compiled stalls for 0.5 s.
-      // The laptop is briefly made visible so its shaders are compiled too.
+      // The laptop (and the visor's reflection) are briefly made visible so their shaders are compiled too.
       for (const tex of s.textures) { await idle(); if (st !== s) return; s.renderer.initTexture(tex); }
       await idle();
-      s.laptop.visible = true;
+      s.laptop.visible = true; if (s.visorRefl) s.visorRefl.visible = true;
       await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
+      if (s.visorRefl) s.visorRefl.visible = false;
       if (st !== s) return;
       s.rail.hidden = false;      // still at opacity 0: the first frame is drawn before it fades in
       readProgress(s);
@@ -359,6 +364,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (bone) waveTracks.push({ bone, e: byName[name] || null, rest: bone.quaternion.clone(), keys: Float32Array.from(keys), n: keys.length / 4 });
     }
     const head = bones.head42;
+    let visorRefl = null;
     const headE = byName.head42 || null;
 
     // Visor glint: the key light's highlight on the visor, which the single light no longer makes. One additive point in head
@@ -377,6 +383,21 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       glints.frustumCulled = false; glints.renderOrder = 1;
       head.add(glints);
+      // The screen's flicker as the visor sees it: the screen faces the astronaut, so the reader sees it reflected. A soft
+      // additive point over the visor, the same material setup as the glint (same shader, nothing to compile when it shows),
+      // drawn only during the 0.3 s flicker (see laptopAndHands()).
+      const soft = document.createElement('canvas'); soft.width = soft.height = 64;
+      const sc = soft.getContext('2d'), sg = sc.createRadialGradient(32, 32, 0, 32, 32, 32);
+      sg.addColorStop(0, 'rgba(255,255,255,0.9)'); sg.addColorStop(0.35, 'rgba(255,255,255,0.45)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      sc.fillStyle = sg; sc.fillRect(0, 0, 64, 64);
+      const softTex = new THREE.CanvasTexture(soft); softTex.generateMipmaps = false; softTex.minFilter = THREE.LinearFilter;
+      const rg = new THREE.BufferGeometry();
+      rg.setAttribute('position', new THREE.Float32BufferAttribute(VISOR_REFL, 3));
+      rg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1], 3));
+      visorRefl = new THREE.Points(rg, new THREE.PointsMaterial({ size: 30, sizeAttenuation: false, map: softTex, vertexColors: true,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      visorRefl.frustumCulled = false; visorRefl.renderOrder = 1; visorRefl.visible = false;
+      head.add(visorRefl); textures.add(softTex);
     }
 
     // Laptop: boxes on the hip bone, resting on the thighs, so it moves with the body. Screen hinged open LID_DEG, its glowing
@@ -471,7 +492,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const s = { bones, head, headE, headLap, headLook: new THREE.Quaternion(), headUp: new THREE.Quaternion().fromArray(SE.headUp),
       headHover: new THREE.Quaternion().fromArray(SE.headHover || SE.headUp), chest, chestRest: chest ? chest.quaternion.clone() : null,
       breathAxis: new THREE.Vector3().fromArray(SE.breathAxis || [1, 0, 0]).normalize(), boxes: pose.boxes, renderer, scene, camera,
-      hip: bones.Hip81, neck: bones.neck41, spine: bones.Spine_16, leanAxis: null, pack: bones.bagPack76, clav: [bones.L_Clevicle9, bones.R_Clevicle43], lap, hands, hinge, lapScreen, glow,
+      hip: bones.Hip81, neck: bones.neck41, spine: bones.Spine_16, leanAxis: null, pack: bones.bagPack76, clav: [bones.L_Clevicle9, bones.R_Clevicle43], lap, hands, hinge, lapScreen, glow, visorRefl,
       tipWarn: 0, tipMin: Infinity, lidTipMin: Infinity, keyTargets: SE.keyTargets || null,
       astro, astroPos: astro.position.clone(), shift: new THREE.Vector3().fromArray(SE.rootShift).multiplyScalar(0.5), tilt, tumble, model,
       posed, byName, waveTracks, waveFps: wave.fps, waveDur: wave.duration_s, laptop,
@@ -554,8 +575,10 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     // The greeting: Celestial Journey's wave clip from its start at 0.4 s, sped up a little so 0.4-3.0 s holds 1.5 cycles,
     // easing in, then out (the arm coming down).
     const WD = s.waveDur, rate = WAVE_CYCLES * WD / (T_WAVE_FULL[1] - T_WAVE_FULL[0]);
-    const waveW = reduce ? 0 : smooth(T_WAVE_IN[0], T_WAVE_IN[1], q) * (1 - smooth(T_WAVE_OUT[0], T_WAVE_OUT[1], q));
-    const waveT = ((Math.max(0, q - T_WAVE_FULL[0]) * rate) % WD + WD) % WD;
+    // Played on twos: the clip's time (and its blend in and out) steps at 12 fps; everything else stays smooth.
+    const qw = Math.floor(q * WAVE_STEP_FPS) / WAVE_STEP_FPS;
+    const waveW = reduce ? 0 : smooth(T_WAVE_IN[0], T_WAVE_IN[1], qw) * (1 - smooth(T_WAVE_OUT[0], T_WAVE_OUT[1], qw));
+    const waveT = ((Math.max(0, qw - T_WAVE_FULL[0]) * rate) % WD + WD) % WD;
 
     // Hover, once settled: the head lifts and turns toward the reader and holds; typing pauses. No wave.
     const hoverOn = s.hovering && q >= T_CHECK && !reduce ? 1 : 0;
@@ -682,10 +705,17 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
   function laptopAndHands(s, q, t) {
     const lap = s.laptop, L = s.lap;
     lap.visible = q >= T_DRIFT[0];
-    if (!lap.visible) { if (lap.parent !== s.scene) s.scene.attach(lap); return; }
+    if (!lap.visible) { if (lap.parent !== s.scene) s.scene.attach(lap); if (s.visorRefl) s.visorRefl.visible = false; return; }
     const lid = LID_DEG * spring(CH.lid, q); // ease-out, a little past open and back
     s.hinge.rotation.x = (lid - 90) * D2R;
-    s.glow.emissiveIntensity = 0.35 * smooth(45, 62, lid); // the screen lights up once the lid passes 45 deg
+    // The screen lights up once the lid passes 45 deg: first a 0.3 s flicker, cyan, magenta, cyan, then the warm glow.
+    // A function of the sequence time (Q_LIT: when the lid passes 45 deg), so scrubbing (?pose=1) shows it too.
+    const fl = reduce ? -1 : Math.floor((q - Q_LIT) / 0.1);
+    const hex = fl === 0 || fl === 2 ? 0x2ee6f5 : fl === 1 ? 0xff2e88 : 0xf2b866;
+    if (s.glowHex !== hex) { s.glowHex = hex; s.glow.emissive.setHex(hex); }
+    const flick = fl >= 0 && fl <= 2;
+    s.glow.emissiveIntensity = flick ? 0.5 : 0.35 * smooth(45, 62, lid);
+    if (s.visorRefl) { s.visorRefl.visible = flick; if (flick) s.visorRefl.material.color.setHex(hex); }
     // The drift, in the scene: from just past the canvas's right edge to where it is caught (which follows the body), arcing
     // toward the camera so it passes in front of the body. Its progress eases in and arrives with a little speed (kv) left.
     s.scene.updateMatrixWorld();
