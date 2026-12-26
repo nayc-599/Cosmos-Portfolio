@@ -809,12 +809,13 @@
     if (saveData) return;
     let started = false;
     const idle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
-    // Nothing (three.js, loaders, model, pose) is requested until Experience is within 800px of the viewport.
+    // Nothing (three.js, loaders, model, pose) is requested until Experience is within 600px of the viewport: the same scroll
+    // depth as before the section spacing tightened, so the load still starts after the hero has scrolled on.
     const io = new IntersectionObserver((es) => {
       if (started || !es[es.length - 1].isIntersecting || window.innerWidth < 1100 || astroRoom() < 320) return;
       started = true; io.disconnect();
       idle(() => import('./astronaut.js').then((m) => m.mountAstronaut({ section: sec, timeline: tl, room: astroRoom, reduce })).catch(() => {}));
-    }, { rootMargin: '800px 0px' });
+    }, { rootMargin: '600px 0px' });
     io.observe(sec);
     // A window made wider later gets another look.
     window.addEventListener('resize', () => { if (!started) { io.unobserve(sec); io.observe(sec); } });
