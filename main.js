@@ -8,7 +8,7 @@
   const IDS = ['intro', 'about', 'education', 'experience', 'projects', 'awards', 'skills', 'contact'];
   const LABELS = ['Intro', 'About', 'Education', 'Experience', 'Projects', 'Awards', 'Skills', 'Contact'];
 
-  // About: the facts beside the story, each a label above a value. Edit here (NOW especially).
+  // About: the facts beside the story, each a label above a value. Edit here (NOW especially), and the copy in index.html.
   const ABOUT_FACTS = [
     { label: 'Now', value: "Finishing Pulse's fall detection" },
     { label: 'Focus', value: 'Computer vision, interpretable ML' },
@@ -931,12 +931,14 @@
   }
 
   /* ---------- About facts (ABOUT_FACTS) ---------- */
+  // index.html carries a static copy for search engines and no-JS visitors; this replaces it, so ABOUT_FACTS wins.
+  // (Update both when the facts change.)
   const factsEl = $('#about-facts');
-  if (factsEl) ABOUT_FACTS.forEach((f) => {
+  if (factsEl) factsEl.replaceChildren(...ABOUT_FACTS.map((f) => {
     const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = f.label; dd.textContent = f.value;
-    row.append(dt, dd); factsEl.appendChild(row);
-  });
+    row.append(dt, dd); return row;
+  }));
 
   /* ---------- Contact: copy the email ---------- */
   const copyBtn = $('#copy-email');

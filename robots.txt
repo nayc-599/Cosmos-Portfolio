@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://naychi-cosmosportfolio.vercel.app/sitemap.xml
