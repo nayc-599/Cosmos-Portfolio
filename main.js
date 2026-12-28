@@ -954,7 +954,7 @@
     });
   }
 
-  /* ---------- Experience astronaut: wide screens only. Nothing of it loads until the section is about a screen away. ---------- */
+  /* ---------- Experience astronaut: wide screens only. Loaded early (About in view, or 2 s after load), long before it shows. ---------- */
   // Free space between the right edge of the role text and the right edge of the window. Under 1100px wide it never shows.
   function astroRoom() {
     if (window.innerWidth < 1100) return 0;
@@ -972,16 +972,18 @@
     if (saveData) return;
     let started = false;
     const idle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
-    // Nothing (three.js, loaders, model, pose) is requested until Experience is within 600px of the viewport: the same scroll
-    // depth as before the section spacing tightened, so the load still starts after the hero has scrolled on.
-    const io = new IntersectionObserver((es) => {
-      if (started || !es[es.length - 1].isIntersecting || window.innerWidth < 1100 || astroRoom() < 320) return;
-      started = true; io.disconnect();
+    // Loaded, built and pre-warmed (astronaut.js) well before Experience: as soon as About comes into view, or about 2 s after
+    // the page has loaded, in idle time, whichever is first. So nothing loads, parses or compiles when it appears.
+    const go = () => {
+      if (started || window.innerWidth < 1100 || astroRoom() < 320) return;
+      started = true; io.disconnect(); clearTimeout(tm);
       idle(() => import('./astronaut.js').then((m) => m.mountAstronaut({ section: sec, timeline: tl, room: astroRoom, reduce })).catch(() => {}));
-    }, { rootMargin: '600px 0px' });
-    io.observe(sec);
+    };
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); });
+    for (const el of [$('#about'), sec]) if (el) io.observe(el);
+    const tm = setTimeout(() => idle(go), 2000);
     // A window made wider later gets another look.
-    window.addEventListener('resize', () => { if (!started) { io.unobserve(sec); io.observe(sec); } });
+    window.addEventListener('resize', () => { if (!started) go(); });
   }
 
   /* ---------- Start ---------- */

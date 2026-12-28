@@ -18,7 +18,9 @@ const RAIL_LIFT = 0.32;                   // the rail starts this many canvas he
                                           // then lines up with the top of the "Experience" heading at p = 0
 const DPR_MAX = 1.25;
 const INK = 0x06070b, OUTLINE_PX = 2;    // comic mode: the ink outline's colour and width on screen
-const FAR_MS = 30000;                     // dispose after this long away from the section
+const FAR_MS = 30000;                     // dispose after this long scrolled far past the section (see update())
+const WAVE_DELAY = 0.1;                   // s: the fade starts first, the sequence (the wave) this long after
+const SLOW_MS = 20, SLOW_N = 30;          // a weak GPU: SLOW_N drawn frames in a row over SLOW_MS each drops the pixel ratio to 1
 const FULL_W = 1600, FULL_H = 1000;       // Celestial Journey's frame (aspect 1.6), cropped down to the astronaut
 
 // Trigger: the top of Experience within TRIGGER x the viewport height of the viewport's top. Nothing is drawn before that.
@@ -175,7 +177,10 @@ const HEAD_SWAY_DEG = [1.4, 1.1];                  // head, on top
 
 
 export function mountAstronaut({ section, timeline, room, reduce }) {
-  let near = false, fits = false, st = null, building = 0, farTimer = 0;
+  // Built as soon as it is mounted (main.js mounts it early, when About comes into view) and kept while the reader is above
+  // or near the section. Disposed only after FAR_MS scrolled well past it (more than 3 screens below), and rebuilt when the
+  // reader comes back within 3 screens.
+  let farPast = false, fits = false, st = null, building = 0, farTimer = 0;
 
   const geom = () => {
     const r = room();
@@ -194,7 +199,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       st.rail.hidden = !fits;
       if (fits) place(g);
     }
-    const active = near && fits;
+    const active = fits && !farPast;
     if (active) {
       clearTimeout(farTimer); farTimer = 0;
       if (!st && !building) build();
@@ -235,7 +240,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     for (const [k, v] of [['--sky-x', sx], ['--sky-y', sy], ['--sky-w', sw], ['--sky-h', sh], ['--sky-clear', clear], ['--sky-t', travel]]) s.link.style.setProperty(k, v + 'px');
     if (s.w !== g.w) {
       s.w = g.w;
-      s.renderer.setPixelRatio(Math.min(DPR_MAX, window.devicePixelRatio || 1));
+      s.renderer.setPixelRatio(s.lowDpr ? 1 : Math.min(DPR_MAX, window.devicePixelRatio || 1));
       s.renderer.setSize(g.w, g.h, false);
       s.bobAmp = BOB_PX * s.worldPerFramePx * s.frameH / g.h; // px on screen to world units at the astronaut
       s.dirty = true; s.scrollDirty = true;
@@ -247,34 +252,62 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     const id = ++building;
     const g = geom();
     if (!g) { building = 0; return; }
+    // Each piece of the start in its own idle slot: the context, the decoder's worker, then the downloads and parse.
+    await idle(); if (id !== building) return;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true, stencil: false, depth: true, powerPreference: 'low-power' });
     if (!gl) { building = 0; return; }
     let s = null;
     try {
+      await idle(); if (id !== building) { loseContext(gl); return; }
       if (MeshoptDecoder.useWorkers) MeshoptDecoder.useWorkers(1); // decode the geometry off the main thread
+      await idle(); if (id !== building) { loseContext(gl); return; }
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u))));
       const [pose, wave, gltf] = await Promise.all([json(POSE), json(WAVE), loader.loadAsync(MODEL)]);
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
       await idle();
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
-      s = makeScene(canvas, gl, pose, wave, gltf);
+      THREE.ColorManagement.enabled = false;  // (as makeScene() sets it: before the renderer exists, as it always was)
+      const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false, powerPreference: 'low-power' });
+      await idle(); // (the renderer's start-up, then the scene, each in its own idle slot)
+      if (id !== building) { disposeScene(gltf.scene); renderer.dispose(); loseContext(gl); return; }
+      s = makeScene(canvas, gl, pose, wave, gltf, renderer);
       st = s;
       s.rail.hidden = true;
       timeline.appendChild(s.rail);
       place(g);
-      // Get everything onto the GPU before the first frame, in small idle-time pieces: textures one at a time, then the
-      // shaders compiled in parallel (KHR_parallel_shader_compile). A first render() with nothing compiled stalls for 0.5 s.
-      // The laptop is briefly made visible so its shaders are compiled too.
+      // Get everything ready long before it appears, in small idle-time pieces, so appearing only fades the canvas in and
+      // starts the clock: textures uploaded one at a time; the shaders compiled in parallel (KHR_parallel_shader_compile),
+      // with the laptop in, then the dimension shift's toon materials and ink hulls too; the skinned meshes' bounding
+      // spheres (which three.js otherwise works out on the first render, every vertex through its bones: a 40 ms task at
+      // 4x CPU) one mesh at a time; then a frame drawn at the final size with the laptop open, the same in toon, and the
+      // first frame of the sequence, all while the canvas is still at opacity 0.
       for (const tex of s.textures) { await idle(); if (st !== s) return; s.renderer.initTexture(tex); }
-      await idle();
+      await idle(); if (st !== s) return;
       s.laptop.visible = true;
       await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
       if (st !== s) return;
-      s.rail.hidden = false;      // still at opacity 0: the first frame is drawn before it fades in
+      await idle(); if (st !== s) return;
+      if (!s.toon) s.toon = buildToon(s);
+      applyToon(s, true); s.laptop.visible = true;
+      await s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
+      applyToon(s, false);
+      if (st !== s) return;
+      await idle(); if (st !== s) return;
+      draw(s, 0, true); s.scene.updateMatrixWorld(true); // the first frame's pose, for the bounding spheres
+      const skinned = []; s.model.traverse((o) => { if (o.isSkinnedMesh && !o.userData.hull) skinned.push(o); });
+      for (const o of skinned) { await idle(); if (st !== s) return; if (!o.boundingSphere) o.computeBoundingSphere(); }
+      for (const x of s.toon.inks) if (x.o.isSkinnedMesh && x.o.boundingSphere) x.hull.boundingSphere = x.o.boundingSphere.clone(); // same geometry and skeleton
+      s.rail.hidden = false;      // laid out (star patch included) at opacity 0
+      await idle(); if (st !== s) return;
+      s.pOverride = 1; draw(s, 0);                                   // settled, laptop open
+      await idle(); if (st !== s) return;
+      applyToon(s, true); draw(s, 0); applyToon(s, false);           // the same in toon
+      s.pOverride = null;
+      await idle(); if (st !== s) return;
       readProgress(s);
-      draw(s, 0);
+      draw(s, 0);                                                    // the sequence's first frame
       await frame();
       if (st !== s) return;
       watch(s); // the loop fades it in (is-in) once the whole body is on screen
@@ -295,9 +328,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
   }
 
-  function makeScene(canvas, gl, pose, wave, gltf) {
+  function makeScene(canvas, gl, pose, wave, gltf, renderer) {
     THREE.ColorManagement.enabled = false;  // Celestial Journey (r128) treats colours as linear
-    const renderer = new THREE.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: false, powerPreference: 'low-power' });
     renderer.debug.checkShaderErrors = false; // no synchronous getProgramInfoLog round trips
     renderer.shadowMap.enabled = false;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // r128's default output, no tone mapping
@@ -541,17 +573,18 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     // so changes to the spacing between sections don't move it.
     const vh = window.innerHeight || 1, hd = section.querySelector('h2');
     const top = hd ? hd.getBoundingClientRect().top - TRIGGER_HEAD : section.getBoundingClientRect().top;
-    if (!s.shown) { if (top <= TRIGGER * vh && s.canvas.getBoundingClientRect().width) { s.shown = true; s.seq = 0; s.dirty = true; } }
+    if (!s.shown) { if (top <= TRIGGER * vh && s.canvas.getBoundingClientRect().width) { s.shown = true; s.seq = 0; s.seqWait = WAVE_DELAY; s.dirty = true; } }
     else if (top > TRIGGER * vh + UNTRIGGER_PX) s.shown = false;
   }
 
   const _e = new THREE.Euler(0, 0, 0, 'XYZ'), _q = new THREE.Quaternion(), _qk = [0, 0, 0, 1], _qs = new THREE.Quaternion(), _qs2 = new THREE.Quaternion();
   const _X_AX = new THREE.Vector3(1, 0, 0);
   const TAU = Math.PI * 2, D2R = Math.PI / 180;
+  const _burst = [0, 0], _tapPh = [0, 0];
 
   // Pose for time t (seconds since load, for the idle motions) and sequence time q (seconds since the trigger).
   // Reduced motion: straight to the settled pose, laptop open, still.
-  function draw(s, t) {
+  function draw(s, t, poseOnly) {
     const q = s.pOverride != null ? s.pOverride * T_END : reduce ? T_END : s.seq, sq = q;
     const k = reduce ? 0 : smooth(0, 2.5, t);       // idle eases in from the exact pose
     const eT = spring(CH.Spine_16, q);              // the torso's progress (bones with no seated pose follow it)
@@ -582,8 +615,9 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     } else { s.lift = -1; if (s.nextLift < t + 3) s.nextLift = t + 3 + Math.random() * 4; }
 
     // Typing in bursts: a slow noise opens and closes each hand's typing (short pauses between), and the key rhythm wanders.
-    const burst = [smooth(-0.15, 0.3, noise(t * 0.55 + 3.1)), smooth(-0.15, 0.3, noise(t * 0.55 + 17.7))];
-    const tapPh = [t * 10.7 + 2.2 * noise(t * 0.8 + 5.3), t * 13.1 + 1.9 + 2.2 * noise(t * 0.8 + 41.9)];
+    const burst = _burst, tapPh = _tapPh; // (reused: nothing allocated per frame)
+    burst[0] = smooth(-0.15, 0.3, noise(t * 0.55 + 3.1)); burst[1] = smooth(-0.15, 0.3, noise(t * 0.55 + 17.7));
+    tapPh[0] = t * 10.7 + 2.2 * noise(t * 0.8 + 5.3); tapPh[1] = t * 13.1 + 1.9 + 2.2 * noise(t * 0.8 + 41.9);
     for (let i = 0; i < s.posed.length; i++) {
       const b = s.posed[i], q = b.bone.quaternion;
       // each bone eases float -> seated through its own chain's spring (the head's overshoots a little: w goes past 1)
@@ -674,6 +708,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       for (const h of s.hands) { const sg = Math.sign(_v.setFromMatrixPosition(h.arm.matrixWorld).sub(_v2.setFromMatrixPosition(s.chest.matrixWorld)).dot(_S)); rotWorld(h.arm, _qx.setFromAxisAngle(_F, sg * ao * D2R)); }
     }
     laptopAndHands(s, q, t);
+    if (poseOnly) return;
     s.renderer.render(s.scene, s.camera);
     if (DEV && s.laptop.visible) { checkTips(s, q); checkPalms(s, q); if (q >= T_CHECK) { checkHands(s, q); checkArms(s, q); } }
   }
@@ -990,9 +1025,16 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (s.hold) { s.lastNow = 0; s.raf = requestAnimationFrame(s.loop); return; } // toon shaders compiling: keep the last frame
       const t = (now - s.t0) / 1000;
       if (reduce) { if (s.dirty) { s.dirty = false; draw(s, 0); } showClass(s, true); return; }
-      // the sequence clock: only while frames are drawn (a stalled frame counts as at most 50 ms)
-      if (s.shown) s.seq += s.lastNow ? Math.min(0.05, (now - s.lastNow) / 1000) : 0;
+      // the sequence clock: only while frames are drawn (a stalled frame counts as at most 50 ms). It starts WAVE_DELAY after
+      // the fade, so the fade's first frames carry nothing else.
+      const dtf = s.lastNow ? now - s.lastNow : 0;
+      if (s.shown) { const d = Math.min(0.05, dtf / 1000); if (s.seqWait > 0) s.seqWait -= d; else s.seq += d; }
       s.lastNow = now;
+      // a weak GPU: SLOW_N frames in a row (drawn back to back) each over SLOW_MS: down to a pixel ratio of 1, once
+      if (!s.lowDpr && s.classIn && dtf) {
+        s.slowN = dtf > SLOW_MS ? (s.slowN || 0) + 1 : 0;
+        if (s.slowN >= SLOW_N && s.renderer.getPixelRatio() > 1) { s.lowDpr = true; s.renderer.setPixelRatio(1); s.renderer.setSize(s.w, Math.round(s.w / ASPECT), false); s.dirty = true; }
+      }
       const busy = s.seq < T_END || s.dirty || s.pMoved || s.lift >= 0 || s.hwBusy || t < 2.6 || Math.abs(s.tx - s.cx) + Math.abs(s.ty - s.cy) > 0.002;
       if (busy || now - s.last >= 30) { s.last = now; s.dirty = false; draw(s, t); }
       showClass(s, true); // after the first frame at the new p is on the canvas
@@ -1131,7 +1173,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     if (st) { const s = st; st = null; destroy(s); }
   }
 
-  new IntersectionObserver((es) => { near = es[es.length - 1].isIntersecting; update(); }, { rootMargin: '800px 0px' }).observe(section);
+  new IntersectionObserver((es) => { const e = es[es.length - 1]; farPast = !e.isIntersecting && e.boundingClientRect.bottom < 0; update(); }, { rootMargin: '300% 0px' }).observe(section);
   let rt = 0;
   window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(update, 150); });
   update();
