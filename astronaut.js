@@ -10,6 +10,10 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const MODEL = 'assets/models/astronaut.glb';
 const POSE = 'assets/models/astronaut-pose.json';
+const SKY_IMG = ['assets/astro-sky-1x.webp', 'assets/astro-sky.webp']; // the star patch, baked (styles.css), at 1x and 2x
+const SKY_RAMP = 70;                      // px: the patch fades in over this far, right of the text clearance (place())
+// the twinkling stars: x, y (% of the patch), the old mask's value there, period and phase (s)
+const SKY_TW = [[73.81, 33.59, 0.6086, 3.4, -1.1], [79.17, 19.6, 0.2278, 4.6, -3.7], [50.32, 9.3, 0.2692, 4.9, -2.6]];
 const WAVE = 'assets/models/astronaut-wave.json'; // Celestial Journey's own wave clip (right arm), fetched with the model
 const JOURNEY = 'https://nc-celestial-journey.vercel.app';
 const W_MAX = 340, ASPECT = 340 / 460;   // canvas size and shape
@@ -237,7 +241,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     }
     const clear = Math.max(0, Math.ceil(textRight - tl + SKY_CLEAR - (g.left + sx)));
     const travel = Math.round(SKY_PAR * (section.offsetHeight + window.innerHeight) / 2);
-    for (const [k, v] of [['--sky-x', sx], ['--sky-y', sy], ['--sky-w', sw], ['--sky-h', sh], ['--sky-clear', clear], ['--sky-t', travel]]) s.link.style.setProperty(k, v + 'px');
+    for (const [k, v] of [['--sky-x', sx], ['--sky-y', sy], ['--sky-w', sw], ['--sky-h', sh], ['--sky-t', travel]]) s.link.style.setProperty(k, v + 'px');
+    drawSky(s, sw, sh, clear);
     if (s.w !== g.w) {
       s.w = g.w;
       s.renderer.setPixelRatio(s.lowDpr ? 1 : Math.min(DPR_MAX, window.devicePixelRatio || 1));
@@ -245,6 +250,28 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       s.bobAmp = BOB_PX * s.worldPerFramePx * s.frameH / g.h; // px on screen to world units at the astronaut
       s.dirty = true; s.scrollDirty = true;
       kick(s);
+    }
+  }
+
+  // The baked star patch into its canvas at the patch's size, with everything left of the text clearance erased and a SKY_RAMP px
+  // fade-in after it (as the old mask did: across, so the vertical parallax doesn't change it). Only when those change.
+  function drawSky(s, sw, sh, clear) {
+    const im = s.skyImg, k = s.skyK, key = [sw, sh, clear, k].join();
+    if (!im || key === s.skyKey) return;
+    s.skyKey = key;
+    const c = s.skyCanvas;
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    const x = c.getContext('2d');
+    x.drawImage(im, 0, 0, c.width, c.height);
+    // the twinkling stars: each span on whole pixels, its dot's centre at the exact (fractional) point, as before
+    c.parentNode.querySelectorAll('.astro-tw').forEach((el, i) => {
+      const cx = SKY_TW[i][0] / 100 * sw, cy = SKY_TW[i][1] / 100 * sh, l = Math.floor(cx) - 2, t = Math.floor(cy) - 2;
+      for (const [k, v] of [['left', l], ['top', t], ['--gx', cx - l], ['--gy', cy - t]]) el.style.setProperty(k, v + 'px');
+    });
+    if (clear > 0) {
+      const gr = x.createLinearGradient(clear * k, 0, (clear + SKY_RAMP) * k, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000');
+      x.globalCompositeOperation = 'destination-in'; x.fillStyle = gr; x.fillRect(0, 0, c.width, c.height);
     }
   }
 
@@ -264,7 +291,9 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       await idle(); if (id !== building) { loseContext(gl); return; }
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
       const json = (u) => fetch(u).then((r) => (r.ok ? r.json() : Promise.reject(new Error(u))));
-      const [pose, wave, gltf] = await Promise.all([json(POSE), json(WAVE), loader.loadAsync(MODEL)]);
+      const skyK = (window.devicePixelRatio || 1) >= 1.5 ? 2 : 1, sky = new Image();
+      sky.src = SKY_IMG[skyK - 1];
+      const [pose, wave, gltf, skyImg] = await Promise.all([json(POSE), json(WAVE), loader.loadAsync(MODEL), sky.decode().then(() => sky, () => null)]);
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
       await idle();
       if (id !== building) { disposeScene(gltf.scene); loseContext(gl); return; }
@@ -274,6 +303,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       if (id !== building) { disposeScene(gltf.scene); renderer.dispose(); loseContext(gl); return; }
       s = makeScene(canvas, gl, pose, wave, gltf, renderer);
       st = s;
+      s.skyImg = skyImg; s.skyK = skyK;
       s.rail.hidden = true;
       timeline.appendChild(s.rail);
       place(g);
@@ -498,6 +528,14 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     cap.innerHTML = 'Take the long way<span class="arr">↗</span>';
     const sky = document.createElement('div'); // faint star patch behind it (styles.css)
     sky.className = 'astro-sky'; sky.setAttribute('aria-hidden', 'true');
+    const skyCanvas = document.createElement('canvas'); // the baked stars, drawn in place()
+    sky.appendChild(skyCanvas);
+    for (const [x, y, m, d, dl] of SKY_TW) {
+      const tw = document.createElement('span');
+      tw.className = 'astro-tw';
+      for (const [k, v] of [['--m', m], ['--d', d + 's'], ['--dl', dl + 's']]) tw.style.setProperty(k, v);
+      sky.appendChild(tw);
+    }
     link.append(sky, canvas, cap); rail.appendChild(link);
 
     const chest = bones.Spine_38 || null;
@@ -511,7 +549,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       astro, astroPos: astro.position.clone(), shift: new THREE.Vector3().fromArray(SE.rootShift).multiplyScalar(0.5), tilt, tumble, model,
       posed, byName, waveTracks, waveFps: wave.fps, waveDur: wave.duration_s, laptop,
       sun, sunDir: tvOff.clone().normalize(), yaw: 0, worldPerFramePx, frameH: fr[3], bobAmp: 0,
-      rail, link, canvas, gl, t0: performance.now(), w: 0, visible: false, raf: 0, io: null, listeners: [],
+      rail, link, canvas, gl, skyCanvas, skyImg: null, skyK: 1, skyKey: '', t0: performance.now(), w: 0, visible: false, raf: 0, io: null, listeners: [],
       seq: 0, lastNow: 0, pOverride: null, scrollDirty: true, shown: false, classIn: false, handMax: { L: 0, R: 0 }, handLog: 0,
       hovering: false, hw: 0, lift: -1, nextLift: 9 + Math.random() * 3,
       tx: 0, ty: 0, cx: 0, cy: 0, px: 0, py: 0, pMoved: false, textures: [...textures], dirty: true, last: 0, loop: null };
