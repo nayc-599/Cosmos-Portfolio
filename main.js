@@ -987,13 +987,35 @@
   }
 
   /* ---------- Start ---------- */
-  layout();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
-  pos = 0;
-  panels.forEach((el, k) => panelTransform(k));
-  setIdx(0);
-  if (!live) requestAnimationFrame(() => panels.forEach((el) => el.classList.add(reduce ? 'x' : 'is-animated')));
-  tick();
-  const start = () => { if (!reduce) initSky(); initOrbit(); initAstronaut(); };
-  if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 800 }); else setTimeout(start, 300);
+  // The skills orbit is set up when it comes near the screen.
+  const lazy = (el, fn) => {
+    if (!el) return;
+    if (!('IntersectionObserver' in window)) { fn(); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); fn(); } }, { rootMargin: '600px 0px' });
+    io.observe(el);
+  };
+  let booted = false;
+  function boot() {
+    if (booted) return;
+    booted = true;
+    document.documentElement.classList.remove('boot', 'boot-late');
+    layout();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+    pos = 0;
+    panels.forEach((el, k) => panelTransform(k));
+    setIdx(0);
+    if (!live) requestAnimationFrame(() => panels.forEach((el) => el.classList.add(reduce ? 'x' : 'is-animated')));
+    tick();
+    const start = () => { if (!reduce) initSky(); lazy($('#orbit3d'), initOrbit); initAstronaut(); };
+    if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 800 }); else setTimeout(start, 300);
+  }
+  // With .boot (styles.css) the first frame lays out the hero only; the sections up to Experience are revealed and laid
+  // out in the next frame, the rest (.boot-late) in the one after, each a task of its own; then it is all set up (which
+  // measures it). A timer too, for a tab that opens in the background.
+  const html = document.documentElement;
+  if (html.classList.contains('boot')) {
+    const next = (fn) => requestAnimationFrame(() => setTimeout(fn, 0));
+    next(() => { html.classList.add('boot-late'); html.classList.remove('boot'); next(() => { html.classList.remove('boot-late'); next(boot); }); });
+    setTimeout(boot, 1500);
+  } else boot();
 })();

@@ -66,6 +66,9 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
 .row > .side { flex: 0 0 220px; margin-left: auto; }
 
 /* Stars behind the hero only */
+/* First frame: only the hero is laid out (main.js removes .boot after it is on screen, then .boot-late, then sets it all up), so the
+   page's first layout is not one long task. Not with a #section in the address, which needs the full page at once. */
+.boot main > :not(#intro), .boot-late #projects, .boot-late #projects ~ * { content-visibility: hidden; contain-intrinsic-size: auto 900px; }
 .skywrap {
   position: absolute; left: 0; right: 0; top: 0; height: 1050px; overflow: hidden; pointer-events: none;
   background: radial-gradient(70% 55% at 62% 0%, rgba(241,233,216,0.05), rgba(11,13,18,0) 70%);
