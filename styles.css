@@ -278,7 +278,7 @@ main { position: relative; z-index: 2; max-width: var(--col); margin: 0 auto; pa
    (assets/astro-sky.webp at 2x, -1x at 1x; the same pixels as the radial-gradient() dots and mask it replaced), drawn by
    astronaut.js into a plain 2D canvas with the part near the text erased (as far as the text reaches, then a 70 px fade-in), so there is no mask, filter or
    blend mode left to raster as it nears the viewport. Inside .astro, so it fades in and out with it. Parallax: a view
-   timeline on #experience moves the patch 0.1 x the scroll relative to the astronaut (a transform, compositor only).
+   timeline on #experience moves the patch at most 40 px in all (20 either side) relative to the astronaut (a transform, compositor only).
    3 stars twinkle on top: tiny spans, opacity only (--m: the old mask's value at the star). */
 #experience { view-timeline: --exp block; }
 .astro > canvas { position: relative; }

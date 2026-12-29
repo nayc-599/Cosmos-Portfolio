@@ -64,7 +64,8 @@ const BREATH_DEG = 0.5, BREATH_S = 4;     // chest: 1 deg in all, over 4 s
 const LIFT_S = 1.5;                       // idle head lift (8 deg toward the reader, pose.seated.headUp), ease in-out
 const HOVER_EASE = 0.12;                  // hover: head lifts and turns toward the reader (headHover) and holds; typing pauses
 const CAP_GAP = 16;                       // caption: this far below the seated astronaut's lowest point
-const SKY = 1.3, SKY_CLEAR = 60, SKY_PAR = 0.1; // star patch: size (x canvas), gone this far before the text, parallax
+const SKY = 1.3, SKY_CLEAR = 60, SKY_PAR = 0.1, SKY_TRAVEL = 20; // star patch: size (x canvas), gone this far before the text,
+                                          // parallax (x the scroll), at most this many px either side (40 px in all)
 const BOB_PX = 2.5, BOB_S = 4;            // 5 px up and down over 4 s
 const SWAY = [0.012, 6.3, 0.02, 7.7];     // tiny sway: z amplitude (rad), period (s); y amplitude, period
 
@@ -225,7 +226,8 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
     s.link.style.setProperty('--cap-x', Math.round((sb[0] + sb[2]) / 2 * g.w) + 'px');
     s.link.style.setProperty('--cap-y', Math.round(sb[3] * g.h + CAP_GAP) + 'px');
     // Star patch: SKY x the canvas, centred on the astronaut; the mask is fully clear up to SKY_CLEAR px right of the text.
-    // Parallax travel: SKY_PAR x the scroll over the section's view timeline (section height + viewport), split either side.
+    // Parallax travel: SKY_PAR x the scroll over the section's view timeline (section height + viewport), split either side,
+    // capped at SKY_TRAVEL so the fade (baked into the patch) stays centred on the astronaut.
     const fb = s.boxes.float, sw = Math.round(g.w * SKY), sh = Math.round(g.h * SKY);
     const sx = Math.round((fb[0] + fb[2]) / 2 * g.w - sw / 2), sy = Math.round((fb[1] + fb[3]) / 2 * g.h - sh / 2);
     const tl = timeline.getBoundingClientRect().left;
@@ -240,7 +242,7 @@ export function mountAstronaut({ section, timeline, room, reduce }) {
       }
     }
     const clear = Math.max(0, Math.ceil(textRight - tl + SKY_CLEAR - (g.left + sx)));
-    const travel = Math.round(SKY_PAR * (section.offsetHeight + window.innerHeight) / 2);
+    const travel = Math.min(SKY_TRAVEL, Math.round(SKY_PAR * (section.offsetHeight + window.innerHeight) / 2));
     for (const [k, v] of [['--sky-x', sx], ['--sky-y', sy], ['--sky-w', sw], ['--sky-h', sh], ['--sky-t', travel]]) s.link.style.setProperty(k, v + 'px');
     drawSky(s, sw, sh, clear);
     if (s.w !== g.w) {
